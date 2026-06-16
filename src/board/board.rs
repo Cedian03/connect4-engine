@@ -2,7 +2,7 @@ use std::fmt;
 
 use num_traits::{PrimInt, Zero};
 
-use crate::util::char_to_col;
+use crate::{util::char_to_col, Error, Result};
 
 use super::{magic::*, Disk};
 
@@ -23,7 +23,7 @@ where
         Self::default()
     }
 
-    pub fn play(&mut self, col: usize) -> Result<(usize, bool), String> {
+    pub fn play(&mut self, col: usize) -> Result<(usize, bool)> {
         assert!(
             col < W,
             "column out of bounds: column is {} but width is {}",
@@ -32,7 +32,7 @@ where
         );
 
         if !self.can_play_column(col) {
-            return Err("column is full".to_owned());
+            return Err(Error::ColumnIsFull(col));
         }
 
         let row = self.possible_row_in_column(col);
@@ -43,20 +43,17 @@ where
         Ok((row, did_win))
     }
 
-    pub fn try_play_sequence<I: IntoIterator<Item = usize>>(
-        &mut self,
-        sequence: I,
-    ) -> Result<(), String> {
+    pub fn try_play_sequence<I: IntoIterator<Item = usize>>(&mut self, sequence: I) -> Result<()> {
         sequence
             .into_iter()
             .try_for_each(|col| self.play(col).map(|_| ()))
     }
 
-    pub fn try_play_string(&mut self, string: &str) -> Result<(), String> {
+    pub fn try_play_string(&mut self, string: &str) -> Result<()> {
         let sequence = string
             .chars()
-            .map(|ch| char_to_col(ch).ok_or(format!("unable to convert `{ch}` to a column index")))
-            .collect::<Result<Vec<_>, _>>()?;
+            .map(|ch| char_to_col(ch).ok_or(Error::InvalidColumn(ch)))
+            .collect::<std::result::Result<Vec<_>, _>>()?;
 
         self.try_play_sequence(sequence)
     }

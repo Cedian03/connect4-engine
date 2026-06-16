@@ -2,10 +2,7 @@ use std::fs::File;
 use std::io::Read;
 use std::path::Path;
 
-use crate::{
-    board::{magic::*, Board},
-    error::{Error, Result},
-};
+use crate::board::{magic::*, Board};
 
 use super::transposition_table::{table_size, TranspositionTable};
 
@@ -19,7 +16,7 @@ impl<const W: usize, const H: usize> OpeningBook<W, H>
 where
     Board<W, H>: AsBitBoard,
 {
-    pub fn open<P: AsRef<Path>>(path: P) -> Result<Self> {
+    pub fn open<P: AsRef<Path>>(path: P) -> Result<Self, BookError> {
         let mut f = File::open(path)?;
 
         let mut meta_buf = [0; 6];
@@ -32,24 +29,25 @@ where
         let val_size = meta_buf[4] as usize;
         let log_size = meta_buf[5] as usize;
 
-        (width == W)
-            .then(|| ())
-            .ok_or(Error::BookOpening("Invalid width".to_string()))?;
-        (height == H)
-            .then(|| ())
-            .ok_or(Error::BookOpening("Invalid height".to_string()))?;
-        (depth <= W * H)
-            .then(|| ())
-            .ok_or(Error::BookOpening("Invalid depth".to_string()))?;
-        (key_size == 1)
-            .then(|| ())
-            .ok_or(Error::BookOpening("Invalid key size".to_string()))?;
-        (val_size == 1)
-            .then(|| ())
-            .ok_or(Error::BookOpening("Invalid value size".to_string()))?;
-        (log_size <= 40)
-            .then(|| ())
-            .ok_or(Error::BookOpening("Invalid table size".to_string()))?;
+        //  TODO: individual error messages
+        if width != W {
+            return Err(BookError::InvalidHeader);
+        }
+        if height != H {
+            return Err(BookError::InvalidHeader);
+        }
+        if depth > W * H {
+            return Err(BookError::InvalidHeader);
+        }
+        if key_size != 1 {
+            return Err(BookError::InvalidHeader);
+        }
+        if val_size != 1 {
+            return Err(BookError::InvalidHeader);
+        }
+        if log_size > 40 {
+            return Err(BookError::InvalidHeader);
+        }
 
         let size = table_size(log_size);
 
@@ -81,4 +79,12 @@ where
     pub fn depth(&self) -> usize {
         self.depth
     }
+}
+
+#[derive(thiserror::Error, Debug)]
+pub enum BookError {
+    #[error(transparent)]
+    IO(#[from] std::io::Error),
+    #[error("invalid header")]
+    InvalidHeader,
 }

@@ -1,11 +1,13 @@
+use crate::solver::BookError;
+
 pub type Result<T> = core::result::Result<T, Error>;
 
 #[derive(thiserror::Error, Debug)]
 pub enum Error {
-    #[error("Conversion error: {0}")]
-    Convert(String),
-    #[error("Error while loading opening book: {0}")]
-    BookOpening(String),
+    #[error("invalid column `{0}`")]
+    InvalidColumn(char),
+    #[error("column `{0}` is full")]
+    ColumnIsFull(usize),
     #[error(transparent)]
-    IO(#[from] std::io::Error),
+    Book(#[from] BookError),
 }
