@@ -86,3 +86,22 @@ fn test_open_rejects_key_range_larger_than_table() {
     assert!(OpeningBook::<7, 6>::open(&path).is_err());
     let _ = std::fs::remove_file(path);
 }
+
+#[test]
+fn test_open_missing_file_returns_error() {
+    let path = std::env::temp_dir().join(format!(
+        "connect4-engine-missing-{}.book",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_file(&path);
+    assert!(OpeningBook::<7, 6>::open(&path).is_err());
+}
+
+#[test]
+fn test_opening_book_returns_none_past_depth() {
+    let book = OpeningBook::open(BOOK_PATH).unwrap();
+    let board = board_from("BBEBEGFBECDFBBDDAAAEFCCFECDCFGACEADDA");
+
+    assert!(board.half_turn() > book.depth() as i32);
+    assert_eq!(book.get(&board), None);
+}

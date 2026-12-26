@@ -19,6 +19,25 @@ fn test_const_new_and_board_equality() {
 }
 
 #[test]
+fn test_display_disk_to_play_and_turn() {
+    let mut board = Board::new();
+    assert_eq!(board.disk_to_play(), Disk::X);
+    assert_eq!(board.turn(), 0);
+
+    board.play(3).unwrap();
+    assert_eq!(board.disk_to_play(), Disk::O);
+    assert_eq!(board.turn(), 0);
+
+    board.play(3).unwrap();
+    assert_eq!(board.disk_to_play(), Disk::X);
+    assert_eq!(board.turn(), 1);
+    assert_eq!(
+        format!("{board}"),
+        ". . . . . . .\n. . . . . . .\n. . . . . . .\n. . . . . . .\n. . . O . . .\n. . . X . . ."
+    );
+}
+
+#[test]
 fn test_disk_hash_and_order() {
     let mut disks = HashSet::new();
     disks.insert(Disk::X);
@@ -118,6 +137,13 @@ fn test_try_play_sequence_is_transactional() {
 
     board.try_play_sequence([1, 2]).unwrap();
     assert_eq!(board.half_turn(), 8);
+
+    let mut fresh = Board::new();
+    assert!(matches!(
+        fresh.try_play_sequence([1, 7]),
+        Err(Error::ColumnOutOfBounds(7))
+    ));
+    assert!(fresh.is_empty());
 }
 
 #[test]

@@ -1,0 +1,42 @@
+use connect4_engine::{Board, Disk, Solver};
+
+#[test]
+fn test_4x4_full_board_draw() {
+    let mut board = Board::<4, 4>::new();
+    board.try_play_string("aaaabbbbcccdddcd").unwrap();
+
+    assert_eq!(board.half_turn(), 16);
+    assert!(board.is_full());
+    assert!(board.game_over());
+    assert_eq!(board.winner(), None);
+
+    let mut solver = Solver::<4, 4>::new();
+    assert_eq!(solver.evaluate(&board), 0);
+}
+
+#[test]
+fn test_4x4_winning_move_evaluation() {
+    let mut board = Board::<4, 4>::new();
+    board.try_play_string("ababab").unwrap();
+
+    assert!(board.is_winning_move(0));
+    assert_eq!(board.disk_to_play(), Disk::X);
+
+    let mut solver = Solver::<4, 4>::new();
+    assert_eq!(solver.evaluate(&board), 5);
+    assert_eq!(solver.analyze(&board)[0], Some(5));
+}
+
+#[test]
+fn test_3x4_win_detection() {
+    let mut board = Board::<3, 4>::new();
+    board.try_play_string("ababab").unwrap();
+
+    assert_eq!(board.winner(), None);
+    assert!(board.is_winning_move(0));
+
+    let (row, did_win) = board.play(0).unwrap();
+    assert_eq!(row, 3);
+    assert!(did_win);
+    assert_eq!(board.winner(), Some(Disk::X));
+}
