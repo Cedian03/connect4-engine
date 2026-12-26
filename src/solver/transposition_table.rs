@@ -2,13 +2,21 @@ use std::fmt;
 
 use crate::key::{PartialKey, TableKey};
 
+// Keep key and value adjacent (5 bytes for `u32` keys) so a lookup touches
+// one cache line instead of two separate arrays.
+#[derive(Clone, Copy, Default)]
+#[repr(C, packed)]
+struct Entry<K> {
+    key: K,
+    val: i8,
+}
+
 // Partial key + prime index is collision-free only while full keys stay below
 // `size * 2^(8 * sizeof(K))`; solver uses u32 partial keys (safe for 7x6 u64
 // keys, not guaranteed for larger boards), opening book uses u8 keys validated
 // against the table size.
 pub struct TranspositionTable<const W: usize, const H: usize, K: PartialKey = u32> {
-    keys: Vec<K>,
-    vals: Vec<i8>,
+    entries: Vec<Entry<K>>,
     partial_key_mask: u32,
     size: usize,
 }
@@ -27,8 +35,7 @@ impl<const W: usize, const H: usize, K: PartialKey> TranspositionTable<W, H, K> 
         let size = table_size(log_size);
 
         Self {
-            keys: vec![K::default(); size],
-            vals: vec![0; size],
+            entries: vec![Entry::default(); size],
             partial_key_mask: u32::MAX,
             size,
         }
@@ -36,33 +43,56 @@ impl<const W: usize, const H: usize, K: PartialKey> TranspositionTable<W, H, K> 
 
     pub fn from_parts(keys: Vec<K>, vals: Vec<i8>, partial_key_mask: u32) -> Self {
         assert!(keys.len() == vals.len());
+        let size = keys.len();
+        let entries = keys
+            .into_iter()
+            .zip(vals)
+            .map(|(key, val)| Entry { key, val })
+            .collect();
 
         Self {
-            size: keys.len(),
-            keys,
-            vals,
+            size,
+            entries,
             partial_key_mask,
         }
     }
 
     pub fn clear(&mut self) {
-        self.keys.iter_mut().for_each(|x| *x = K::default());
-        self.vals.iter_mut().for_each(|x| *x = 0);
+        self.entries.fill(Entry::default());
     }
 
+    #[inline]
     pub fn get<T: TableKey>(&self, key: T) -> Option<i32> {
-        let i = key.index(self.size);
+        self.get_index(key, key.index(self.size))
+    }
+
+    #[inline]
+    pub fn get_index<T: TableKey>(&self, key: T, i: usize) -> Option<i32> {
         let partial_key = K::from_partial(key.partial(self.partial_key_mask));
-        (self.keys[i] == partial_key)
-            .then(|| self.vals[i] as i32)
+        let entry = &self.entries[i];
+        let stored_key: K = entry.key;
+        let val: i8 = entry.val;
+        (stored_key == partial_key)
+            .then_some(val as i32)
             .filter(|&v| v != 0)
     }
 
-    pub fn put<T: TableKey>(&mut self, key: T, val: i8) {
-        let i = key.index(self.size);
+    #[inline]
+    pub fn put_index<T: TableKey>(&mut self, key: T, i: usize, val: i8) {
         let partial_key = K::from_partial(key.partial(self.partial_key_mask));
-        self.keys[i] = partial_key;
-        self.vals[i] = val;
+        let entry = &mut self.entries[i];
+        entry.key = partial_key;
+        entry.val = val;
+    }
+
+    #[inline]
+    pub fn index<T: TableKey>(&self, key: T) -> usize {
+        key.index(self.size)
+    }
+
+    #[inline]
+    pub fn prefetch_index(&self, i: usize) {
+        prefetch_read(self.entries.as_ptr().wrapping_add(i));
     }
 }
 
@@ -90,4 +120,26 @@ fn has_factor(n: usize, min: usize, max: usize) -> bool {
 
 fn med(min: usize, max: usize) -> usize {
     min + (max - min) / 2
+}
+
+#[inline(always)]
+fn prefetch_read<T>(ptr: *const T) {
+    #[cfg(target_arch = "x86_64")]
+    // SAFETY: prefetch is a hint and never faults for any address.
+    unsafe {
+        core::arch::x86_64::_mm_prefetch(ptr.cast::<i8>(), core::arch::x86_64::_MM_HINT_T0);
+    }
+    #[cfg(not(target_arch = "x86_64"))]
+    let _ = ptr;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_entry_layout_is_compact() {
+        assert_eq!(std::mem::size_of::<Entry<u32>>(), 5);
+        assert_eq!(std::mem::size_of::<Entry<u8>>(), 2);
+    }
 }
