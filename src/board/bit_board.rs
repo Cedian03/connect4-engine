@@ -103,11 +103,30 @@ where
         Self::compute_winning_cells(self.curr ^ self.mask, self.mask)
     }
 
+    fn shl(mask: BitMask<W, H>, shift: usize) -> BitMask<W, H> {
+        if shift >= size_of::<BitMask<W, H>>() * 8 {
+            <BitMask<W, H>>::from(0)
+        } else {
+            mask << shift
+        }
+    }
+
+    fn shr(mask: BitMask<W, H>, shift: usize) -> BitMask<W, H> {
+        if shift >= size_of::<BitMask<W, H>>() * 8 {
+            <BitMask<W, H>>::from(0)
+        } else {
+            mask >> shift
+        }
+    }
+
     fn has_stones_alignment(stones: BitMask<W, H>) -> bool {
-        let mut aligned = stones & (stones >> 1) & (stones >> 2) & (stones >> 3);
+        let mut aligned =
+            stones & Self::shr(stones, 1) & Self::shr(stones, 2) & Self::shr(stones, 3);
         for shift in [H, H + 1, H + 2] {
-            aligned |=
-                stones & (stones >> shift) & (stones >> (2 * shift)) & (stones >> (3 * shift));
+            aligned |= stones
+                & Self::shr(stones, shift)
+                & Self::shr(stones, 2 * shift)
+                & Self::shr(stones, 3 * shift);
         }
         aligned.is_not_zero()
     }
@@ -128,28 +147,28 @@ where
         board: BitMask<W, H>,
         mask: BitMask<W, H>,
     ) -> BitMask<W, H> {
-        let mut r = (board << 1) & (board << 2) & (board << 3);
+        let mut r = Self::shl(board, 1) & Self::shl(board, 2) & Self::shl(board, 3);
 
-        let mut b = (board << (H + 1)) & (board << (2 * (H + 1)));
-        r |= b & (board << (3 * (H + 1)));
-        r |= b & (board >> (H + 1));
-        b = (board >> (H + 1)) & (board >> (2 * (H + 1)));
-        r |= b & (board << (H + 1));
-        r |= b & (board >> (3 * (H + 1)));
+        let mut b = Self::shl(board, H + 1) & Self::shl(board, 2 * (H + 1));
+        r |= b & Self::shl(board, 3 * (H + 1));
+        r |= b & Self::shr(board, H + 1);
+        b = Self::shr(board, H + 1) & Self::shr(board, 2 * (H + 1));
+        r |= b & Self::shl(board, H + 1);
+        r |= b & Self::shr(board, 3 * (H + 1));
 
-        b = (board << H) & (board << (2 * H));
-        r |= b & (board << (3 * H));
-        r |= b & (board >> H);
-        b = (board >> H) & (board >> (2 * H));
-        r |= b & (board << H);
-        r |= b & (board >> (3 * H));
+        b = Self::shl(board, H) & Self::shl(board, 2 * H);
+        r |= b & Self::shl(board, 3 * H);
+        r |= b & Self::shr(board, H);
+        b = Self::shr(board, H) & Self::shr(board, 2 * H);
+        r |= b & Self::shl(board, H);
+        r |= b & Self::shr(board, 3 * H);
 
-        b = (board << (H + 2)) & (board << (2 * (H + 2)));
-        r |= b & (board << (3 * (H + 2)));
-        r |= b & (board >> (H + 2));
-        b = (board >> (H + 2)) & (board >> (2 * (H + 2)));
-        r |= b & (board << (H + 2));
-        r |= b & (board >> (3 * (H + 2)));
+        b = Self::shl(board, H + 2) & Self::shl(board, 2 * (H + 2));
+        r |= b & Self::shl(board, 3 * (H + 2));
+        r |= b & Self::shr(board, H + 2);
+        b = Self::shr(board, H + 2) & Self::shr(board, 2 * (H + 2));
+        r |= b & Self::shl(board, H + 2);
+        r |= b & Self::shr(board, 3 * (H + 2));
 
         r & (Self::board_mask() ^ mask)
     }
