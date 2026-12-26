@@ -3,7 +3,7 @@ use std::fmt;
 use num_traits::{PrimInt, Zero};
 
 use super::{transposition_table::TranspositionTable, OpeningBook};
-use crate::board::{magic::*, Board};
+use crate::board::{magic::*, BitBoard, Board};
 
 pub struct Solver<const W: usize = 7, const H: usize = 6> {
     table: TranspositionTable<W, H>,
@@ -73,15 +73,24 @@ impl<const W: usize, const H: usize> Solver<W, H>
 where
     Board<W, H>: AsBitBoard,
 {
+    /// Scores every playable column from the side-to-move's perspective.
+    ///
+    /// `None` marks a full column. `board` must not already contain an
+    /// alignment for either player.
     pub fn analyze(&mut self, board: &Board<W, H>) -> [Option<i32>; W] {
-        self.analyze_inner(board, false)
+        self.analyze_inner(board.bitboard(), false)
     }
 
+    /// Weak variant of [`Self::analyze`] that resolves outcome signs instead
+    /// of exact distance-to-win scores.
+    ///
+    /// `board` must not already contain an alignment for either player.
     pub fn analyze_weak(&mut self, board: &Board<W, H>) -> [Option<i32>; W] {
-        self.analyze_inner(board, true)
+        self.analyze_inner(board.bitboard(), true)
     }
 
-    fn analyze_inner(&mut self, board: &Board<W, H>, weak: bool) -> [Option<i32>; W] {
+    fn analyze_inner(&mut self, board: &BitBoard<W, H>, weak: bool) -> [Option<i32>; W] {
+        debug_assert!(!board.has_any_alignment());
         let mut evals = [None; W];
         for col in 0..W {
             if board.can_play_column(col) {
@@ -91,9 +100,9 @@ where
                     let mut new_board = *board;
                     new_board.play_column(col);
                     let eval = if weak {
-                        self.evaluate_weak(&new_board)
+                        self.evaluate_weak_position(&new_board)
                     } else {
-                        self.evaluate(&new_board)
+                        self.evaluate_position(&new_board)
                     };
                     evals[col] = Some(-eval);
                 }
@@ -103,7 +112,18 @@ where
         evals
     }
 
+    /// Returns the exact score for `board` from the side-to-move's perspective.
+    ///
+    /// Positive scores are wins for the side to move, zero is a draw, and
+    /// negative scores are losses. Larger magnitudes mean faster wins.
+    ///
+    /// `board` must not already contain an alignment for either player.
     pub fn evaluate(&mut self, board: &Board<W, H>) -> i32 {
+        self.evaluate_position(board.bitboard())
+    }
+
+    fn evaluate_position(&mut self, board: &BitBoard<W, H>) -> i32 {
+        debug_assert!(!board.has_any_alignment());
         if board.can_win_next() {
             return (Self::MAX_DEPTH + 1 - board.half_turn()) / 2;
         }
@@ -114,7 +134,15 @@ where
         self.resolve(board, min, max)
     }
 
+    /// Weak variant of [`Self::evaluate`] that resolves only the outcome sign.
+    ///
+    /// `board` must not already contain an alignment for either player.
     pub fn evaluate_weak(&mut self, board: &Board<W, H>) -> i32 {
+        self.evaluate_weak_position(board.bitboard())
+    }
+
+    fn evaluate_weak_position(&mut self, board: &BitBoard<W, H>) -> i32 {
+        debug_assert!(!board.has_any_alignment());
         if board.can_win_next() {
             return 1;
         }
@@ -122,7 +150,7 @@ where
         self.resolve(board, -1, 1)
     }
 
-    fn resolve(&mut self, board: &Board<W, H>, mut min: i32, mut max: i32) -> i32 {
+    fn resolve(&mut self, board: &BitBoard<W, H>, mut min: i32, mut max: i32) -> i32 {
         while min < max {
             let mut med = min + (max - min) / 2;
             if med <= 0 && min / 2 < med {
@@ -143,7 +171,7 @@ where
         min
     }
 
-    fn negamax(&mut self, board: &Board<W, H>, mut alpha: i32, mut beta: i32) -> i32 {
+    fn negamax(&mut self, board: &BitBoard<W, H>, mut alpha: i32, mut beta: i32) -> i32 {
         assert!(alpha < beta);
         assert!(!board.can_win_next());
 
@@ -175,7 +203,7 @@ where
         }
 
         if let Some(book) = &self.book {
-            if let Some(val) = book.get(board) {
+            if let Some(val) = book.get_position(board) {
                 return val;
             }
         }
@@ -203,7 +231,7 @@ where
 
         let mut moves = MoveSorter::default();
         for col in Self::COLUMN_ORDER.into_iter().rev() {
-            let mask = possible & Board::column_mask(col);
+            let mask = possible & BitBoard::<W, H>::column_mask(col);
             if mask.is_not_zero() {
                 moves.add(mask, Self::heuristic(board, mask));
             }
@@ -231,8 +259,9 @@ where
         alpha
     }
 
-    fn heuristic(position: &Board<W, H>, mask: BitMask<W, H>) -> u32 {
-        Board::<W, H>::compute_winning_cells(position.curr | mask, position.mask).count_ones()
+    fn heuristic(position: &BitBoard<W, H>, mask: BitMask<W, H>) -> u32 {
+        BitBoard::<W, H>::compute_winning_cells(position.curr() | mask, position.mask())
+            .count_ones()
     }
 }
 

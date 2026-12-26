@@ -1,18 +1,17 @@
 use std::fmt;
 
-use num_traits::{PrimInt, Zero};
+use num_traits::Zero;
 
 use crate::{util::char_to_col, Error, Result};
 
-use super::{magic::*, Disk};
+use super::{magic::*, BitBoard, Disk};
 
 #[derive(Debug, Copy, Clone, Default)]
 pub struct Board<const W: usize = 7, const H: usize = 6>
 where
     Board<W, H>: AsBitBoard,
 {
-    pub(crate) curr: BitMask<W, H>,
-    pub(crate) mask: BitMask<W, H>,
+    position: BitBoard<W, H>,
 }
 
 impl<const W: usize, const H: usize> Board<W, H>
@@ -23,19 +22,27 @@ where
         Self::default()
     }
 
+    pub(crate) fn bitboard(&self) -> &BitBoard<W, H> {
+        &self.position
+    }
+
     pub fn play(&mut self, col: usize) -> Result<(usize, bool)> {
         if col >= W {
             return Err(Error::ColumnOutOfBounds(col));
+        }
+
+        if self.winner().is_some() {
+            return Err(Error::GameOver);
         }
 
         if !self.can_play_column(col) {
             return Err(Error::ColumnIsFull(col));
         }
 
-        let row = self.possible_row_in_column(col);
-        let did_win = self.is_winning_column(col);
+        let row = self.position.possible_row_in_column(col);
+        let did_win = self.position.is_winning_column(col);
 
-        self.play_column(col);
+        self.position.play_column(col);
 
         Ok((row, did_win))
     }
@@ -82,14 +89,14 @@ where
             H
         );
 
-        let cell_mask = Self::cell_mask(col, row);
+        let cell_mask = BitBoard::<W, H>::cell_mask(col, row);
 
-        if (cell_mask & self.mask).is_zero() {
+        if (cell_mask & self.position.mask()).is_zero() {
             return None;
         }
 
         let disk_to_play = self.disk_to_play();
-        if (cell_mask & self.curr).is_zero() {
+        if (cell_mask & self.position.curr()).is_zero() {
             Some(!disk_to_play)
         } else {
             Some(disk_to_play)
@@ -97,7 +104,7 @@ where
     }
 
     pub fn half_turn(&self) -> i32 {
-        self.mask.count_ones() as i32
+        self.position.half_turn()
     }
 
     pub fn turn(&self) -> i32 {
@@ -105,7 +112,41 @@ where
     }
 
     pub fn is_empty(&self) -> bool {
-        self.mask.is_zero()
+        self.position.is_empty()
+    }
+
+    /// Returns the winner if either player currently has an alignment.
+    pub fn winner(&self) -> Option<Disk> {
+        if self.position.opponent_aligned() {
+            Some(!self.disk_to_play())
+        } else if self.position.current_aligned() {
+            Some(self.disk_to_play())
+        } else {
+            None
+        }
+    }
+
+    pub fn is_full(&self) -> bool {
+        self.position.is_full()
+    }
+
+    pub fn game_over(&self) -> bool {
+        self.winner().is_some() || self.is_full()
+    }
+
+    /// Returns true if the current player can win immediately by playing `col`.
+    pub fn is_winning_move(&self, col: usize) -> bool {
+        self.winner().is_none()
+            && self.position.can_play_column(col)
+            && self.position.is_winning_column(col)
+    }
+
+    pub fn can_play_column(&self, col: usize) -> bool {
+        self.position.can_play_column(col)
+    }
+
+    pub fn can_win_next(&self) -> bool {
+        self.position.can_win_next()
     }
 
     pub const fn width(&self) -> usize {
@@ -114,191 +155,6 @@ where
 
     pub const fn height(&self) -> usize {
         H
-    }
-
-    /// Will corrupt the board state if `col` is not less than `W` or `col` is not possible.
-    pub(crate) fn play_column(&mut self, col: usize) {
-        Self::debug_assert_column_bound(col);
-        self.play_mask(self.possible_mask_column(col))
-    }
-
-    /// TODO: precondition comment
-    pub(crate) fn play_mask(&mut self, mask: BitMask<W, H>) {
-        self.curr ^= self.mask;
-        self.mask |= mask;
-    }
-
-    pub(crate) fn possible_non_losing_moves(&self) -> BitMask<W, H> {
-        let mut possible_mask = self.possible_mask();
-        let opponent_win = self.opponent_winning_cells();
-        let forced_moves = possible_mask & opponent_win;
-
-        if forced_moves.is_not_zero() {
-            if forced_moves.count_ones() > 1 {
-                return <BitMask<W, H>>::from(0);
-            } else {
-                possible_mask = forced_moves;
-            }
-        }
-
-        possible_mask & !(opponent_win >> 1)
-    }
-
-    pub fn can_play_column(&self, col: usize) -> bool {
-        col < W && self.possible_mask_column(col).is_not_zero()
-    }
-
-    /// Will return nonsense if `col` is not less than `W`.
-    fn possible_row_in_column(&self, col: usize) -> usize {
-        Self::debug_assert_column_bound(col);
-        (self.possible_mask_column(col).trailing_zeros() % (H as u32 + 1)) as usize
-    }
-
-    /// Will return nonsense if `col` is not less than `W`.
-    fn possible_mask_column(&self, col: usize) -> BitMask<W, H> {
-        Self::debug_assert_column_bound(col);
-        self.possible_mask() & Board::column_mask(col)
-    }
-
-    fn possible_mask(&self) -> BitMask<W, H> {
-        (self.mask + Self::bottom_mask()) & Self::board_mask()
-    }
-
-    pub fn can_win_next(&self) -> bool {
-        (self.winning_cells() & self.possible_mask()).is_not_zero()
-    }
-
-    /// Will return nonsense if `col` is not less than `W`.
-    pub(crate) fn is_winning_column(&self, col: usize) -> bool {
-        Self::debug_assert_column_bound(col);
-        (self.winning_cells() & self.possible_mask() & Board::column_mask(col)).is_not_zero()
-    }
-
-    fn winning_cells(&self) -> BitMask<W, H> {
-        Board::compute_winning_cells(self.curr, self.mask)
-    }
-
-    fn opponent_winning_cells(&self) -> BitMask<W, H> {
-        Board::compute_winning_cells(self.curr ^ self.mask, self.mask)
-    }
-
-    /// Will return nonsense if `board` and `mask` does not form a valid position.
-    pub(crate) fn compute_winning_cells(
-        board: BitMask<W, H>,
-        mask: BitMask<W, H>,
-    ) -> BitMask<W, H> {
-        // Vertical
-        let mut r = (board << 1) & (board << 2) & (board << 3);
-
-        // Horizontal
-        let mut b = (board << (H + 1)) & (board << 2 * (H + 1));
-        r |= b & (board << 3 * (H + 1));
-        r |= b & (board >> (H + 1));
-        b = (board >> (H + 1)) & (board >> 2 * (H + 1));
-        r |= b & (board << (H + 1));
-        r |= b & (board >> 3 * (H + 1));
-
-        // Diagonal 1
-        b = (board << H) & (board << 2 * H);
-        r |= b & (board << 3 * H);
-        r |= b & (board >> H);
-        b = (board >> H) & (board >> 2 * H);
-        r |= b & (board << H);
-        r |= b & (board >> 3 * H);
-
-        // Diagonal 2
-        b = (board << (H + 2)) & (board << 2 * (H + 2));
-        r |= b & (board << 3 * (H + 2));
-        r |= b & (board >> (H + 2));
-        b = (board >> (H + 2)) & (board >> 2 * (H + 2));
-        r |= b & (board << (H + 2));
-        r |= b & (board >> 3 * (H + 2));
-
-        r & (Self::board_mask() ^ mask)
-    }
-
-    pub(crate) fn key(&self) -> BitMask<W, H> {
-        self.curr + self.mask + Self::board_mask()
-    }
-
-    pub(crate) fn key_3(&self) -> BitMask<W, H> {
-        let mut key_forward = <BitMask<W, H>>::from(0);
-        for col in 0..W {
-            self.partial_key_3(&mut key_forward, col);
-        }
-
-        let mut key_reverse = <BitMask<W, H>>::from(0);
-        for col in (0..W).rev() {
-            self.partial_key_3(&mut key_reverse, col);
-        }
-
-        key_forward.min(key_reverse) / <BitMask<W, H>>::from(3)
-    }
-
-    fn partial_key_3(&self, key: &mut BitMask<W, H>, col: usize) {
-        let mut board = Self::column_mask(col) & Self::bottom_mask();
-
-        while (board & self.mask).is_not_zero() {
-            *key *= <BitMask<W, H>>::from(3);
-
-            if (board & self.curr).is_not_zero() {
-                *key += <BitMask<W, H>>::from(1);
-            } else {
-                *key += <BitMask<W, H>>::from(2);
-            }
-
-            board <<= 1;
-        }
-
-        *key *= <BitMask<W, H>>::from(3);
-    }
-
-    /// Will return nonsense if `col` is not less than `W` or `row` is not less than `H`.
-    fn cell_mask(col: usize, row: usize) -> BitMask<W, H> {
-        Self::debug_assert_column_bound(col);
-        Self::debug_assert_row_bound(row);
-        <BitMask<W, H>>::from(1) << (col * (H + 1) + row)
-    }
-
-    /// Will return nonsense if `col` is not less than `W`.
-    pub(crate) fn column_mask(col: usize) -> BitMask<W, H> {
-        Self::debug_assert_column_bound(col);
-        ((<BitMask<W, H>>::from(1) << H) - <BitMask<W, H>>::from(1)) << col * (H + 1)
-    }
-
-    fn bottom_mask() -> BitMask<W, H> {
-        let mut mask = <BitMask<W, H>>::from(0);
-
-        for _ in 0..W {
-            mask <<= H + 1;
-            mask |= <BitMask<W, H>>::from(1);
-        }
-
-        mask
-    }
-
-    fn board_mask() -> BitMask<W, H> {
-        Self::bottom_mask() * ((<BitMask<W, H>>::from(1) << H) - <BitMask<W, H>>::from(1))
-    }
-
-    #[track_caller]
-    fn debug_assert_column_bound(col: usize) {
-        debug_assert!(
-            col < W,
-            "column out of bounds: column is {} but width is {}",
-            col,
-            W
-        );
-    }
-
-    #[track_caller]
-    fn debug_assert_row_bound(row: usize) {
-        debug_assert!(
-            row < H,
-            "row out of bounds: row is {} but height is {}",
-            row,
-            H
-        );
     }
 }
 
@@ -380,11 +236,11 @@ mod tests {
     #[test]
     fn test_cell_mask() {
         assert_eq!(
-            Board::<7, 6>::cell_mask(0, 0),
+            BitBoard::<7, 6>::cell_mask(0, 0),
             0b0000000_0000000_0000000_0000000_0000000_0000000_0000001
         );
         assert_eq!(
-            Board::<7, 6>::cell_mask(6, 5),
+            BitBoard::<7, 6>::cell_mask(6, 5),
             0b0100000_0000000_0000000_0000000_0000000_0000000_0000000
         );
     }
@@ -392,11 +248,11 @@ mod tests {
     #[test]
     fn test_column_mask() {
         assert_eq!(
-            Board::<7, 6>::column_mask(0),
+            BitBoard::<7, 6>::column_mask(0),
             0b0000000_0000000_0000000_0000000_0000000_0000000_0111111
         );
         assert_eq!(
-            Board::<7, 6>::column_mask(6),
+            BitBoard::<7, 6>::column_mask(6),
             0b0111111_0000000_0000000_0000000_0000000_0000000_0000000
         );
     }
@@ -404,7 +260,7 @@ mod tests {
     #[test]
     fn test_bottom_mask() {
         assert_eq!(
-            Board::<7, 6>::bottom_mask(),
+            BitBoard::<7, 6>::bottom_mask(),
             0b0000001_0000001_0000001_0000001_0000001_0000001_0000001
         );
     }
@@ -412,7 +268,7 @@ mod tests {
     #[test]
     fn test_board_mask() {
         assert_eq!(
-            Board::<7, 6>::board_mask(),
+            BitBoard::<7, 6>::board_mask(),
             0b0111111_0111111_0111111_0111111_0111111_0111111_0111111
         );
     }

@@ -10,6 +10,8 @@ pub enum Error {
     ColumnOutOfBounds(usize),
     #[error("column `{0}` is full")]
     ColumnIsFull(usize),
+    #[error("game is already over")]
+    GameOver,
     #[error(transparent)]
     Book(#[from] BookError),
 }

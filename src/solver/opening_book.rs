@@ -3,7 +3,7 @@ use std::fs::File;
 use std::io::Read;
 use std::path::Path;
 
-use crate::board::{magic::*, Board};
+use crate::board::{magic::*, BitBoard, Board};
 
 use super::transposition_table::{table_size, TranspositionTable};
 use super::Solver;
@@ -94,6 +94,10 @@ where
     }
 
     pub fn get(&self, p: &Board<W, H>) -> Option<i32> {
+        self.get_position(p.bitboard())
+    }
+
+    pub(crate) fn get_position(&self, p: &BitBoard<W, H>) -> Option<i32> {
         (p.half_turn() <= self.depth as i32)
             .then(|| self.table.get(p.key_3()))
             .flatten()
