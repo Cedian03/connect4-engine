@@ -1,4 +1,32 @@
+use std::collections::HashSet;
+
 use connect4_engine::{DefaultBoard as Board, Disk, Error};
+
+const EMPTY_BOARD: Board = Board::new();
+
+#[test]
+fn test_const_new_and_board_equality() {
+    let empty = Board::new();
+    assert_eq!(empty, EMPTY_BOARD);
+
+    let mut played = Board::new();
+    played.play(3).unwrap();
+    assert_ne!(played, empty);
+
+    let mut same = Board::new();
+    same.play(3).unwrap();
+    assert_eq!(played, same);
+}
+
+#[test]
+fn test_disk_hash_and_order() {
+    let mut disks = HashSet::new();
+    disks.insert(Disk::X);
+    disks.insert(Disk::O);
+    assert!(disks.contains(&Disk::X));
+    assert!(disks.contains(&Disk::O));
+    assert!(Disk::X < Disk::O);
+}
 
 #[test]
 fn test_play_out_of_bounds_returns_error() {

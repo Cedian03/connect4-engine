@@ -6,7 +6,7 @@ use crate::{util::char_to_col, Error, Result};
 
 use super::{magic::*, BitBoard, Disk};
 
-#[derive(Debug, Copy, Clone, Default)]
+#[derive(Debug, Copy, Clone, Default, PartialEq, Eq)]
 pub struct Board<const W: usize = 7, const H: usize = 6>
 where
     Board<W, H>: AsBitBoard,
@@ -18,8 +18,10 @@ impl<const W: usize, const H: usize> Board<W, H>
 where
     Board<W, H>: AsBitBoard,
 {
-    pub fn new() -> Self {
-        Self::default()
+    pub const fn new() -> Self {
+        Self {
+            position: BitBoard::new(),
+        }
     }
 
     pub(crate) fn bitboard(&self) -> &BitBoard<W, H> {

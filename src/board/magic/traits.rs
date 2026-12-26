@@ -1,6 +1,6 @@
 use std::{fmt::Debug, ops};
 
-use num_traits::{AsPrimitive, NumAssign, PrimInt};
+use num_traits::{AsPrimitive, ConstZero, NumAssign, PrimInt};
 
 use crate::{key::TableKey, Board};
 
@@ -14,6 +14,7 @@ pub trait BitMaskOps:
     NumAssign
     + PrimInt
     + TableKey
+    + ConstZero
     + From<u8>
     + AsPrimitive<u8>
     + AsPrimitive<u16>

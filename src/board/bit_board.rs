@@ -1,8 +1,8 @@
-use num_traits::{PrimInt, Zero};
+use num_traits::{ConstZero, PrimInt, Zero};
 
 use super::{magic::*, Board};
 
-#[derive(Debug, Copy, Clone, Default)]
+#[derive(Debug, Copy, Clone, Default, PartialEq, Eq)]
 pub struct BitBoard<const W: usize = 7, const H: usize = 6>
 where
     Board<W, H>: AsBitBoard,
@@ -15,6 +15,13 @@ impl<const W: usize, const H: usize> BitBoard<W, H>
 where
     Board<W, H>: AsBitBoard,
 {
+    pub(crate) const fn new() -> Self {
+        Self {
+            curr: <BitMask<W, H>>::ZERO,
+            mask: <BitMask<W, H>>::ZERO,
+        }
+    }
+
     pub(crate) fn curr(&self) -> BitMask<W, H> {
         self.curr
     }
