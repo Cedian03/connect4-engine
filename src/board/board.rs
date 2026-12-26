@@ -169,7 +169,7 @@ where
     }
 
     /// Will return nonsense if `col` is not less than `W`.
-    fn is_winning_column(&self, col: usize) -> bool {
+    pub(crate) fn is_winning_column(&self, col: usize) -> bool {
         Self::debug_assert_column_bound(col);
         (self.winning_cells() & self.possible_mask() & Board::column_mask(col)).is_not_zero()
     }

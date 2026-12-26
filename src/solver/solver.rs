@@ -60,27 +60,29 @@ where
     Board<W, H>: AsBitBoard,
 {
     pub fn analyze(&mut self, board: &Board<W, H>) -> [Option<i32>; W] {
-        let mut evals = [None; W];
-        for col in 0..W {
-            if board.can_play_column(col) {
-                let mut new_board = *board;
-                new_board.play_column(col);
-                let eval = -self.evaluate(&new_board);
-                evals[col] = Some(eval);
-            }
-        }
-
-        evals
+        self.analyze_inner(board, false)
     }
 
     pub fn analyze_weak(&mut self, board: &Board<W, H>) -> [Option<i32>; W] {
+        self.analyze_inner(board, true)
+    }
+
+    fn analyze_inner(&mut self, board: &Board<W, H>, weak: bool) -> [Option<i32>; W] {
         let mut evals = [None; W];
         for col in 0..W {
             if board.can_play_column(col) {
-                let mut new_board = *board;
-                new_board.play_column(col);
-                let eval = -self.evaluate_weak(&new_board);
-                evals[col] = Some(eval);
+                if board.is_winning_column(col) {
+                    evals[col] = Some((Self::MAX_DEPTH + 1 - board.half_turn()) / 2);
+                } else {
+                    let mut new_board = *board;
+                    new_board.play_column(col);
+                    let eval = if weak {
+                        self.evaluate_weak(&new_board)
+                    } else {
+                        self.evaluate(&new_board)
+                    };
+                    evals[col] = Some(-eval);
+                }
             }
         }
 
