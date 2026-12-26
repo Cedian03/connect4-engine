@@ -1,8 +1,10 @@
 use std::fmt;
 
-use crate::board::{magic::*, Board};
-use num_traits::AsPrimitive;
+use crate::key::TableKey;
 
+// Stored keys are truncated to 32 bits. Partial key + prime index is
+// collision-free only while full keys stay below `size * 2^32`; this is safe
+// for 7x6 (`u64` keys) but not guaranteed for larger boards.
 pub struct TranspositionTable<const W: usize, const H: usize> {
     keys: Vec<u32>,
     vals: Vec<i8>,
@@ -46,29 +48,20 @@ impl<const W: usize, const H: usize> TranspositionTable<W, H> {
         self.keys.iter_mut().for_each(|x| *x = 0);
         self.vals.iter_mut().for_each(|x| *x = 0);
     }
-}
 
-impl<const W: usize, const H: usize> TranspositionTable<W, H>
-where
-    Board<W, H>: AsBitBoard,
-{
-    pub fn get(&self, key: BitMask<W, H>) -> Option<i32> {
-        let i = self.index(key);
-        let partial_key = <BitMask<W, H> as AsPrimitive<u32>>::as_(key) & self.partial_key_mask;
+    pub fn get<K: TableKey>(&self, key: K) -> Option<i32> {
+        let i = key.index(self.size);
+        let partial_key = key.partial(self.partial_key_mask);
         (self.keys[i] == partial_key)
             .then(|| self.vals[i] as i32)
             .filter(|&v| v != 0)
     }
 
-    pub fn put(&mut self, key: BitMask<W, H>, val: i8) {
-        let i = self.index(key);
-        let partial_key = <BitMask<W, H> as AsPrimitive<u32>>::as_(key) & self.partial_key_mask;
+    pub fn put<K: TableKey>(&mut self, key: K, val: i8) {
+        let i = key.index(self.size);
+        let partial_key = key.partial(self.partial_key_mask);
         self.keys[i] = partial_key;
         self.vals[i] = val;
-    }
-
-    fn index(&self, key: BitMask<W, H>) -> usize {
-        return <BitMask<W, H> as AsPrimitive<usize>>::as_(key) % self.size;
     }
 }
 

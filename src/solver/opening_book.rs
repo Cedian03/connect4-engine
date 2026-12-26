@@ -46,7 +46,7 @@ where
         if height != H {
             return Err(BookError::InvalidHeader);
         }
-        if depth > W * H {
+        if depth > W * H || 3u128.checked_pow((depth + W) as u32).is_none() {
             return Err(BookError::InvalidHeader);
         }
         if key_size != 1 {
@@ -67,6 +67,17 @@ where
         }
 
         let size = table_size(log_size);
+        if size < 3 || size % 2 == 0 {
+            return Err(BookError::InvalidHeader);
+        }
+
+        let max_key = 3u128
+            .checked_pow((depth + W - 1) as u32)
+            .ok_or(BookError::InvalidHeader)?;
+        let key_range = size as u128 * (1u128 << (8 * key_size));
+        if max_key > key_range {
+            return Err(BookError::InvalidHeader);
+        }
 
         let key_bytes = key_size * size;
         let val_bytes = val_size * size;
@@ -98,9 +109,12 @@ where
     }
 
     pub(crate) fn get_position(&self, p: &BitBoard<W, H>) -> Option<i32> {
+        // `open` validates depth, `u128` range, and CRT range, so keys within
+        // `depth` are always `Some`.
         (p.half_turn() <= self.depth as i32)
-            .then(|| self.table.get(p.key_3()))
+            .then(|| p.key_3())
             .flatten()
+            .and_then(|key| self.table.get(key))
             .map(|val| val + Solver::<W, H>::MIN_SCORE - 1)
     }
 

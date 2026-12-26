@@ -2,7 +2,7 @@ use std::{fmt::Debug, ops};
 
 use num_traits::{AsPrimitive, NumAssign, PrimInt};
 
-use crate::Board;
+use crate::{key::TableKey, Board};
 
 pub type BitMask<const W: usize, const H: usize> = <Board<W, H> as AsBitBoard>::BitMask;
 
@@ -13,6 +13,7 @@ pub trait AsBitBoard {
 pub trait BitMaskOps:
     NumAssign
     + PrimInt
+    + TableKey
     + From<u8>
     + AsPrimitive<u8>
     + AsPrimitive<u16>

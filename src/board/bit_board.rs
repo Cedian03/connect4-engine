@@ -148,39 +148,40 @@ where
     }
 
     pub(crate) fn key(&self) -> BitMask<W, H> {
-        self.curr + self.mask + Self::board_mask()
+        self.curr + self.mask
     }
 
-    pub(crate) fn key_3(&self) -> BitMask<W, H> {
-        let mut key_forward = <BitMask<W, H>>::from(0);
+    pub(crate) fn key_3(&self) -> Option<u128> {
+        let mut key_forward = 0u128;
         for col in 0..W {
-            self.partial_key_3(&mut key_forward, col);
+            self.partial_key_3(&mut key_forward, col)?;
         }
 
-        let mut key_reverse = <BitMask<W, H>>::from(0);
+        let mut key_reverse = 0u128;
         for col in (0..W).rev() {
-            self.partial_key_3(&mut key_reverse, col);
+            self.partial_key_3(&mut key_reverse, col)?;
         }
 
-        key_forward.min(key_reverse) / <BitMask<W, H>>::from(3)
+        Some(key_forward.min(key_reverse) / 3)
     }
 
-    fn partial_key_3(&self, key: &mut BitMask<W, H>, col: usize) {
+    fn partial_key_3(&self, key: &mut u128, col: usize) -> Option<()> {
         let mut board = Self::column_mask(col) & Self::bottom_mask();
 
         while (board & self.mask).is_not_zero() {
-            *key *= <BitMask<W, H>>::from(3);
+            *key = key.checked_mul(3)?;
 
             if (board & self.curr).is_not_zero() {
-                *key += <BitMask<W, H>>::from(1);
+                *key = key.checked_add(1)?;
             } else {
-                *key += <BitMask<W, H>>::from(2);
+                *key = key.checked_add(2)?;
             }
 
             board <<= 1;
         }
 
-        *key *= <BitMask<W, H>>::from(3);
+        *key = key.checked_mul(3)?;
+        Some(())
     }
 
     pub(crate) fn cell_mask(col: usize, row: usize) -> BitMask<W, H> {
@@ -227,5 +228,45 @@ where
             row,
             H
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_standard_board_key_uses_native_width() {
+        let key: u64 = BitBoard::<7, 6>::default().key();
+        assert_eq!(key, 0);
+    }
+
+    #[test]
+    fn test_key_fits_at_bitmask_boundary() {
+        let mask = BitBoard::<8, 7>::board_mask();
+        let board = BitBoard::<8, 7> { curr: mask, mask };
+        assert_eq!(board.key(), mask + mask);
+    }
+
+    #[test]
+    fn test_key_3_does_not_overflow_small_bitmask() {
+        let mut board = BitBoard::<3, 4>::default();
+        for col in [0, 1, 2, 0, 1, 2, 0, 1, 2] {
+            board.play_column(col);
+        }
+
+        let key = board.key_3().unwrap();
+        assert!(key > u16::MAX as u128);
+    }
+
+    #[test]
+    fn test_key_3_returns_none_when_too_large() {
+        let mask = BitBoard::<25, 4>::board_mask();
+        let board = BitBoard::<25, 4> {
+            curr: 0u8.into(),
+            mask,
+        };
+
+        assert_eq!(board.key_3(), None);
     }
 }

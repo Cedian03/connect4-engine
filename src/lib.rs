@@ -2,6 +2,7 @@ pub mod util;
 
 mod board;
 mod error;
+mod key;
 mod solver;
 
 pub use board::magic::{AsBitBoard, BitMask, BitMaskOps};

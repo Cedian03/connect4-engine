@@ -70,3 +70,19 @@ fn test_open_rejects_truncated_book() {
     assert!(OpeningBook::<7, 6>::open(&path).is_err());
     let _ = std::fs::remove_file(path);
 }
+
+#[test]
+fn test_open_rejects_even_table_size() {
+    let path = write_temp_book("even-table", &[7, 6, 0, 1, 1, 1, 0, 0, 0, 0]);
+    assert!(OpeningBook::<7, 6>::open(&path).is_err());
+    let _ = std::fs::remove_file(path);
+}
+
+#[test]
+fn test_open_rejects_key_range_larger_than_table() {
+    let mut bytes = vec![7, 6, 42, 1, 1, 4];
+    bytes.extend_from_slice(&vec![0; 34]);
+    let path = write_temp_book("key-range", &bytes);
+    assert!(OpeningBook::<7, 6>::open(&path).is_err());
+    let _ = std::fs::remove_file(path);
+}
