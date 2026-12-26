@@ -1,12 +1,22 @@
+use std::fmt;
+
 use crate::board::{magic::*, Board};
 use num_traits::AsPrimitive;
 
-#[derive(Debug)]
 pub struct TranspositionTable<const W: usize, const H: usize> {
     keys: Vec<u32>,
     vals: Vec<i8>,
     partial_key_mask: u32,
     size: usize,
+}
+
+impl<const W: usize, const H: usize> fmt::Debug for TranspositionTable<W, H> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("TranspositionTable")
+            .field("size", &self.size)
+            .field("partial_key_mask", &self.partial_key_mask)
+            .finish()
+    }
 }
 
 impl<const W: usize, const H: usize> TranspositionTable<W, H> {

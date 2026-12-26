@@ -1,3 +1,4 @@
+use std::fmt;
 use std::fs::File;
 use std::io::Read;
 use std::path::Path;
@@ -6,10 +7,18 @@ use crate::board::{magic::*, Board};
 
 use super::transposition_table::{table_size, TranspositionTable};
 
-#[derive(Debug)]
 pub struct OpeningBook<const W: usize, const H: usize> {
     table: TranspositionTable<W, H>,
     depth: usize,
+}
+
+impl<const W: usize, const H: usize> fmt::Debug for OpeningBook<W, H> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("OpeningBook")
+            .field("depth", &self.depth)
+            .field("table", &self.table)
+            .finish()
+    }
 }
 
 impl<const W: usize, const H: usize> OpeningBook<W, H>

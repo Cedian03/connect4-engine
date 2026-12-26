@@ -1,13 +1,27 @@
+use std::fmt;
+
 use num_traits::{PrimInt, Zero};
 
 use super::{transposition_table::TranspositionTable, OpeningBook};
 use crate::board::{magic::*, Board};
 
-#[derive(Debug)]
 pub struct Solver<const W: usize = 7, const H: usize = 6> {
     table: TranspositionTable<W, H>,
     book: Option<OpeningBook<W, H>>,
     searched: u64,
+}
+
+impl<const W: usize, const H: usize> fmt::Debug for Solver<W, H>
+where
+    Board<W, H>: AsBitBoard,
+{
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Solver")
+            .field("searched", &self.searched)
+            .field("book_depth", &self.book.as_ref().map(|book| book.depth()))
+            .field("table", &self.table)
+            .finish()
+    }
 }
 
 impl<const W: usize, const H: usize> Solver<W, H> {

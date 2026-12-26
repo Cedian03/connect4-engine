@@ -24,6 +24,14 @@ fn test_opening_book_lookups_use_full_key_for_index() {
 }
 
 #[test]
+fn test_opening_book_debug_is_compact() {
+    let book = OpeningBook::<7, 6>::open(BOOK_PATH).unwrap();
+    let debug = format!("{book:?}");
+    assert!(debug.len() < 256, "debug output too large: {debug}");
+    assert!(debug.contains("OpeningBook"));
+}
+
+#[test]
 fn test_opening_book_lookups_are_symmetric() {
     let book = OpeningBook::open(BOOK_PATH).unwrap();
 
