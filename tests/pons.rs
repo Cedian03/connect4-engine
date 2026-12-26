@@ -5,7 +5,10 @@ use common::*;
 
 use connect4_engine::{DefaultBoard as Board, Solver};
 
-fn run_test_case(path: &str) {
+const DATA_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/data/tests");
+
+fn run_test_case(name: &str) {
+    let path = format!("{DATA_DIR}/{name}");
     let cases = load_test_suite(path).unwrap();
 
     let mut solver = Solver::new();
@@ -17,9 +20,6 @@ fn run_test_case(path: &str) {
         let result = solver.evaluate(&board);
 
         assert_eq!(result, case.expected_evaluation);
-
-        // TODO: Should tests clear tt?
-        solver.clear();
     }
 }
 
@@ -39,33 +39,33 @@ fn test_analyze_scores_winning_move() {
 
 #[test]
 fn test_easy_end_game_boards() {
-    run_test_case("./data/tests/easy_end.test");
+    run_test_case("easy_end.test");
 }
 
 #[test]
 fn test_easy_mid_game_boards() {
-    run_test_case("./data/tests/easy_middle.test");
+    run_test_case("easy_middle.test");
 }
 
 #[test]
 fn test_easy_early_game_boards() {
-    run_test_case("./data/tests/easy_early.test");
+    run_test_case("easy_early.test");
 }
 
 #[ignore]
 #[test]
 fn test_medium_mid_game_boards() {
-    run_test_case("./data/tests/medium_middle.test");
+    run_test_case("medium_middle.test");
 }
 
 #[ignore]
 #[test]
 fn test_medium_early_game_boards() {
-    run_test_case("./data/tests/medium_early.test");
+    run_test_case("medium_early.test");
 }
 
 #[ignore]
 #[test]
 fn test_hard_early_game_boards() {
-    run_test_case("./data/tests/hard_early.test");
+    run_test_case("hard_early.test");
 }

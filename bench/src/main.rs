@@ -40,6 +40,7 @@ fn main() {
             let mut board = Board::default();
             board.try_play_string(&case.opening_sequence).unwrap();
 
+            let before = solver.searched();
             let start = Instant::now();
             let evaluation = solver.evaluate(&board);
             let elapsed = start.elapsed();
@@ -47,9 +48,7 @@ fn main() {
             assert_eq!(evaluation, case.expected_evaluation);
 
             total_time += elapsed;
-            total_searched += solver.searched();
-
-            solver.clear();
+            total_searched += solver.searched() - before;
         }
 
         let avg_time = total_time / n as u32;
