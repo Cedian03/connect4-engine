@@ -1,11 +1,9 @@
-#[path = "../../tests/common/mod.rs"]
-mod common;
-
+use std::fs::File;
+use std::io::{BufRead, BufReader};
+use std::path::Path;
 use std::time::{Duration, Instant};
 
-use connect4_engine::{DefaultBoard as Board, Solver};
-
-use common::*;
+use connect4_engine::{DefaultBoard as Board, OpeningBook, Solver};
 
 const BENCHMARKS: &[&str] = &[
     "easy_end",
@@ -16,11 +14,45 @@ const BENCHMARKS: &[&str] = &[
     "hard_early",
 ];
 
+struct TestCase {
+    opening_sequence: String,
+    expected_evaluation: i32,
+}
+
+fn load_test_suite<P: AsRef<Path>>(path: P) -> Result<Vec<TestCase>, Box<dyn std::error::Error>> {
+    let reader = BufReader::new(File::open(path)?);
+
+    reader
+        .lines()
+        .map(|line| {
+            let line = line?;
+            let mut parts = line.split_ascii_whitespace();
+            let opening_sequence = parts.next().unwrap().to_owned();
+            let expected_evaluation = parts.next().unwrap().parse().unwrap();
+
+            Ok(TestCase {
+                opening_sequence,
+                expected_evaluation,
+            })
+        })
+        .collect()
+}
+
 fn main() {
+    let use_book = std::env::args().any(|arg| arg == "--book");
+    let mut solver = Solver::default();
+    if use_book {
+        let book_path = format!("{}/../data/opening.book", env!("CARGO_MANIFEST_DIR"));
+        let book = OpeningBook::open(&book_path)
+            .unwrap_or_else(|error| panic!("failed to open {book_path}: {error}"));
+        solver = solver.with_book(book);
+    }
+
+    if use_book {
+        println!("Using opening book");
+    }
     println!("| suite         | avg time     |  avg pos     | avg pos/sec  |");
     println!("|---------------+--------------+--------------+--------------|");
-
-    let mut solver = Solver::default();
 
     for suite in BENCHMARKS {
         let path = format!(

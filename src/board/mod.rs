@@ -1,6 +1,7 @@
 pub mod magic;
 
 mod bit_board;
+#[allow(clippy::module_inception)]
 mod board;
 mod disk;
 

@@ -97,10 +97,10 @@ where
     fn analyze_inner(&mut self, board: &BitBoard<W, H>, weak: bool) -> [Option<i32>; W] {
         debug_assert!(!board.has_any_alignment());
         let mut evals = [None; W];
-        for col in 0..W {
+        for (col, slot) in evals.iter_mut().enumerate() {
             if board.can_play_column(col) {
                 if board.is_winning_column(col) {
-                    evals[col] = Some((Self::MAX_DEPTH + 1 - board.half_turn()) / 2);
+                    *slot = Some((Self::MAX_DEPTH + 1 - board.half_turn()) / 2);
                 } else {
                     let mut new_board = *board;
                     new_board.play_column(col);
@@ -109,7 +109,7 @@ where
                     } else {
                         self.evaluate_position(&new_board)
                     };
-                    evals[col] = Some(-eval);
+                    *slot = Some(-eval);
                 }
             }
         }

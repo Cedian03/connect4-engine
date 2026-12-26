@@ -67,7 +67,7 @@ where
         }
 
         let size = table_size(log_size);
-        if size < 3 || size % 2 == 0 {
+        if size < 3 || size.is_multiple_of(2) {
             return Err(BookError::InvalidHeader);
         }
 

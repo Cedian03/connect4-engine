@@ -170,7 +170,7 @@ where
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         for row in (0..self.height()).rev() {
             if row != self.height() - 1 {
-                write!(f, "\n")?
+                writeln!(f)?
             }
 
             for col in 0..self.width() {

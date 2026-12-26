@@ -130,26 +130,26 @@ where
     ) -> BitMask<W, H> {
         let mut r = (board << 1) & (board << 2) & (board << 3);
 
-        let mut b = (board << (H + 1)) & (board << 2 * (H + 1));
-        r |= b & (board << 3 * (H + 1));
+        let mut b = (board << (H + 1)) & (board << (2 * (H + 1)));
+        r |= b & (board << (3 * (H + 1)));
         r |= b & (board >> (H + 1));
-        b = (board >> (H + 1)) & (board >> 2 * (H + 1));
+        b = (board >> (H + 1)) & (board >> (2 * (H + 1)));
         r |= b & (board << (H + 1));
-        r |= b & (board >> 3 * (H + 1));
+        r |= b & (board >> (3 * (H + 1)));
 
-        b = (board << H) & (board << 2 * H);
-        r |= b & (board << 3 * H);
+        b = (board << H) & (board << (2 * H));
+        r |= b & (board << (3 * H));
         r |= b & (board >> H);
-        b = (board >> H) & (board >> 2 * H);
+        b = (board >> H) & (board >> (2 * H));
         r |= b & (board << H);
-        r |= b & (board >> 3 * H);
+        r |= b & (board >> (3 * H));
 
-        b = (board << (H + 2)) & (board << 2 * (H + 2));
-        r |= b & (board << 3 * (H + 2));
+        b = (board << (H + 2)) & (board << (2 * (H + 2)));
+        r |= b & (board << (3 * (H + 2)));
         r |= b & (board >> (H + 2));
-        b = (board >> (H + 2)) & (board >> 2 * (H + 2));
+        b = (board >> (H + 2)) & (board >> (2 * (H + 2)));
         r |= b & (board << (H + 2));
-        r |= b & (board >> 3 * (H + 2));
+        r |= b & (board >> (3 * (H + 2)));
 
         r & (Self::board_mask() ^ mask)
     }
@@ -199,7 +199,7 @@ where
 
     pub(crate) fn column_mask(col: usize) -> BitMask<W, H> {
         Self::debug_assert_column_bound(col);
-        ((<BitMask<W, H>>::from(1) << H) - <BitMask<W, H>>::from(1)) << col * (H + 1)
+        ((<BitMask<W, H>>::from(1) << H) - <BitMask<W, H>>::from(1)) << (col * (H + 1))
     }
 
     pub(crate) fn bottom_mask() -> BitMask<W, H> {

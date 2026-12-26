@@ -72,24 +72,22 @@ pub fn table_size(log_size: usize) -> usize {
 
 fn next_prime(n: usize) -> usize {
     if has_factor(n, 2, n) {
-        return next_prime(n + 1);
+        next_prime(n + 1)
     } else {
-        return n;
+        n
     }
 }
 
 fn has_factor(n: usize, min: usize, max: usize) -> bool {
     if min * min > n {
-        return false;
+        false
+    } else if min + 1 >= max {
+        n.is_multiple_of(min)
     } else {
-        if min + 1 >= max {
-            return n % min == 0;
-        } else {
-            return has_factor(n, min, med(min, max)) || has_factor(n, med(min, max), max);
-        }
+        has_factor(n, min, med(min, max)) || has_factor(n, med(min, max), max)
     }
 }
 
 fn med(min: usize, max: usize) -> usize {
-    return min + (max - min) / 2;
+    min + (max - min) / 2
 }

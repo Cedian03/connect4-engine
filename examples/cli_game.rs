@@ -113,14 +113,12 @@ fn human(board: &DefaultBoard) -> usize {
 }
 
 fn engine(solver: &mut Solver<7, 6>, board: &DefaultBoard) -> usize {
-    let col = solver
+    solver
         .analyze(board)
         .into_iter()
         .enumerate()
         .filter_map(|(c, x)| x.map(|s| (c, s)))
         .max_by_key(|(_, s)| *s)
         .map(|(c, _)| c)
-        .expect("engine found no valid column to play");
-
-    col
+        .expect("engine found no valid column to play")
 }

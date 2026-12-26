@@ -1,4 +1,5 @@
 mod opening_book;
+#[allow(clippy::module_inception)]
 mod solver;
 mod transposition_table;
 
