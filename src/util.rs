@@ -1,3 +1,4 @@
+/// Converts an ASCII column letter (`a`-`z` or `A`-`Z`) to a zero-based index.
 pub fn char_to_col(ch: char) -> Option<usize> {
     match ch {
         'a'..='z' => Some(ch as usize - 'a' as usize),
@@ -6,6 +7,7 @@ pub fn char_to_col(ch: char) -> Option<usize> {
     }
 }
 
+/// Converts a zero-based column index below 26 to an uppercase ASCII letter.
 pub fn col_to_char(col: usize) -> Option<char> {
     match col {
         0..26 => Some((b'A' + col as u8) as char),

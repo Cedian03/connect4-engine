@@ -2,10 +2,11 @@ use std::fmt;
 
 use num_traits::Zero;
 
-use crate::{util::char_to_col, Error, Result};
+use crate::{char_to_col, Error, Result};
 
 use super::{magic::*, BitBoard, Disk};
 
+/// A Connect 4 board with `W` columns and `H` rows.
 #[derive(Debug, Copy, Clone, Default, PartialEq, Eq)]
 pub struct Board<const W: usize = 7, const H: usize = 6>
 where
@@ -18,6 +19,7 @@ impl<const W: usize, const H: usize> Board<W, H>
 where
     Board<W, H>: AsBitBoard,
 {
+    /// Creates an empty board.
     pub const fn new() -> Self {
         Self {
             position: BitBoard::new(),
@@ -28,6 +30,10 @@ where
         &self.position
     }
 
+    /// Plays a disk in `col` and returns `(row, did_win)`.
+    ///
+    /// Returns an error for an out-of-bounds column, a full column, or a game
+    /// that is already over.
     pub fn play(&mut self, col: usize) -> Result<(usize, bool)> {
         if col >= W {
             return Err(Error::ColumnOutOfBounds(col));
@@ -49,6 +55,7 @@ where
         Ok((row, did_win))
     }
 
+    /// Plays a sequence of columns atomically; on error the board is unchanged.
     pub fn try_play_sequence<I: IntoIterator<Item = usize>>(&mut self, sequence: I) -> Result<()> {
         let mut board = *self;
         for col in sequence {
@@ -58,6 +65,7 @@ where
         Ok(())
     }
 
+    /// Plays a sequence of column letters atomically; on error the board is unchanged.
     pub fn try_play_string(&mut self, string: &str) -> Result<()> {
         let sequence = string
             .chars()
@@ -71,6 +79,7 @@ where
         self.try_play_sequence(sequence)
     }
 
+    /// Returns the disk of the player whose turn it is.
     pub fn disk_to_play(&self) -> Disk {
         match self.half_turn() % 2 {
             0 => Disk::X,
@@ -79,6 +88,9 @@ where
         }
     }
 
+    /// Returns the disk at `(col, row)` or `None` if the cell is empty.
+    ///
+    /// Panics if `col >= W` or `row >= H`.
     pub fn get_cell(&self, col: usize, row: usize) -> Option<Disk> {
         assert!(
             col < W,
@@ -108,14 +120,17 @@ where
         }
     }
 
+    /// Returns the number of moves played (plies).
     pub fn half_turn(&self) -> i32 {
         self.position.half_turn()
     }
 
+    /// Returns the number of complete turns played.
     pub fn turn(&self) -> i32 {
         self.half_turn() / 2
     }
 
+    /// Returns `true` if no moves have been played.
     pub fn is_empty(&self) -> bool {
         self.position.is_empty()
     }
@@ -131,10 +146,12 @@ where
         }
     }
 
+    /// Returns `true` if every cell is occupied.
     pub fn is_full(&self) -> bool {
         self.position.is_full()
     }
 
+    /// Returns `true` if the game has a winner or the board is full.
     pub fn game_over(&self) -> bool {
         self.winner().is_some() || self.is_full()
     }
@@ -146,18 +163,22 @@ where
             && self.position.is_winning_column(col)
     }
 
+    /// Returns `true` if `col` is in bounds and not full.
     pub fn can_play_column(&self, col: usize) -> bool {
         self.position.can_play_column(col)
     }
 
+    /// Returns `true` if the player to move can win on the next move.
     pub fn can_win_next(&self) -> bool {
         self.position.can_win_next()
     }
 
+    /// Returns the board width.
     pub const fn width(&self) -> usize {
         W
     }
 
+    /// Returns the board height.
     pub const fn height(&self) -> usize {
         H
     }

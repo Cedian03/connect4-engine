@@ -5,6 +5,8 @@ use num_traits::{PrimInt, Zero};
 use super::{transposition_table::TranspositionTable, OpeningBook};
 use crate::board::{magic::*, BitBoard, Board};
 
+/// Connect 4 solver for `W`x`H` boards using negamax, alpha-beta pruning, and
+/// a transposition table.
 pub struct Solver<const W: usize = 7, const H: usize = 6> {
     table: TranspositionTable<W, H>,
     book: Option<OpeningBook<W, H>>,
@@ -33,15 +35,18 @@ impl<const W: usize, const H: usize> Solver<W, H> {
 
     const COLUMN_ORDER: [usize; W] = Self::column_order();
 
+    /// Creates a solver with an empty transposition table and no opening book.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// Attaches an opening book to this solver.
     pub fn with_book(mut self, book: OpeningBook<W, H>) -> Self {
         self.book = Some(book);
         self
     }
 
+    /// Returns the number of nodes searched since creation or the last reset.
     pub fn searched(&self) -> u64 {
         self.searched
     }
@@ -51,6 +56,7 @@ impl<const W: usize, const H: usize> Solver<W, H> {
         self.searched = 0;
     }
 
+    /// Clears the transposition table and resets the search node counter.
     pub fn clear(&mut self) {
         self.table.clear();
         self.reset_searched();

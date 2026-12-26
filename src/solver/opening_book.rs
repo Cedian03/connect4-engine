@@ -8,6 +8,7 @@ use crate::board::{magic::*, BitBoard, Board};
 use super::transposition_table::{table_size, TranspositionTable};
 use super::Solver;
 
+/// Precomputed opening-book positions for `W`x`H` boards.
 pub struct OpeningBook<const W: usize, const H: usize> {
     table: TranspositionTable<W, H, u8>,
     depth: usize,
@@ -26,6 +27,7 @@ impl<const W: usize, const H: usize> OpeningBook<W, H>
 where
     Board<W, H>: AsBitBoard,
 {
+    /// Loads and validates an opening book file from `path`.
     pub fn open<P: AsRef<Path>>(path: P) -> Result<Self, BookError> {
         let mut f = File::open(path)?;
 
@@ -101,6 +103,7 @@ where
         })
     }
 
+    /// Returns the decoded score for `p` from the side-to-move perspective.
     pub fn get(&self, p: &Board<W, H>) -> Option<i32> {
         self.get_position(p.bitboard())
     }
@@ -115,15 +118,19 @@ where
             .map(|val| val + Solver::<W, H>::MIN_SCORE - 1)
     }
 
+    /// Returns the maximum position depth stored in the book (in plies).
     pub fn depth(&self) -> usize {
         self.depth
     }
 }
 
+/// Errors returned while loading an opening book.
 #[derive(thiserror::Error, Debug)]
 pub enum BookError {
+    /// An I/O error occurred while reading the book file.
     #[error(transparent)]
     IO(#[from] std::io::Error),
+    /// The book header or metadata is invalid.
     #[error("invalid header")]
     InvalidHeader,
 }

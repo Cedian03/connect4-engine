@@ -2,10 +2,7 @@ use std::io::{self, Write};
 
 use clap::{Parser, ValueEnum};
 
-use connect4_engine::{
-    util::{char_to_col, col_to_char},
-    DefaultBoard, Disk, OpeningBook, Solver,
-};
+use connect4_engine::{char_to_col, col_to_char, DefaultBoard, Disk, OpeningBook, Solver};
 
 const CLEAR: &str = "\x1bc";
 const OPENING_BOOK_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/data/opening.book");

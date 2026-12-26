@@ -1,8 +1,11 @@
 use std::{fmt, ops};
 
+/// A player's disk.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Disk {
+    /// Disk of the first player.
     X,
+    /// Disk of the second player.
     O,
 }
 
