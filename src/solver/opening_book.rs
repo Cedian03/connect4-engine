@@ -45,7 +45,14 @@ where
         if val_size != 1 {
             return Err(BookError::InvalidHeader);
         }
-        if log_size > 40 {
+        if log_size > 40 || log_size >= usize::BITS as usize {
+            return Err(BookError::InvalidHeader);
+        }
+
+        let file_len = f.metadata()?.len();
+        let min_size = 1u64 << log_size;
+        let min_file_len = 6 + min_size * (key_size + val_size) as u64;
+        if file_len < min_file_len {
             return Err(BookError::InvalidHeader);
         }
 
@@ -53,6 +60,10 @@ where
 
         let key_bytes = key_size * size;
         let val_bytes = val_size * size;
+        let expected_file_len = 6 + size as u64 * (key_size + val_size) as u64;
+        if file_len != expected_file_len {
+            return Err(BookError::InvalidHeader);
+        }
 
         let mut buf = vec![0; usize::max(key_bytes, val_bytes)];
 

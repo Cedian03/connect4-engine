@@ -24,12 +24,9 @@ where
     }
 
     pub fn play(&mut self, col: usize) -> Result<(usize, bool)> {
-        assert!(
-            col < W,
-            "column out of bounds: column is {} but width is {}",
-            col,
-            W
-        );
+        if col >= W {
+            return Err(Error::ColumnOutOfBounds(col));
+        }
 
         if !self.can_play_column(col) {
             return Err(Error::ColumnIsFull(col));
@@ -52,7 +49,11 @@ where
     pub fn try_play_string(&mut self, string: &str) -> Result<()> {
         let sequence = string
             .chars()
-            .map(|ch| char_to_col(ch).ok_or(Error::InvalidColumn(ch)))
+            .map(|ch| {
+                char_to_col(ch)
+                    .filter(|&col| col < W)
+                    .ok_or(Error::InvalidColumn(ch))
+            })
             .collect::<std::result::Result<Vec<_>, _>>()?;
 
         self.try_play_sequence(sequence)
@@ -143,9 +144,8 @@ where
         possible_mask & !(opponent_win >> 1)
     }
 
-    /// Will return nonsense if `col` is not less than `W`.
     pub fn can_play_column(&self, col: usize) -> bool {
-        self.possible_mask_column(col).is_not_zero()
+        col < W && self.possible_mask_column(col).is_not_zero()
     }
 
     /// Will return nonsense if `col` is not less than `W`.

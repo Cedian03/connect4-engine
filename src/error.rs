@@ -6,6 +6,8 @@ pub type Result<T> = core::result::Result<T, Error>;
 pub enum Error {
     #[error("invalid column `{0}`")]
     InvalidColumn(char),
+    #[error("column `{0}` is out of bounds")]
+    ColumnOutOfBounds(usize),
     #[error("column `{0}` is full")]
     ColumnIsFull(usize),
     #[error(transparent)]
