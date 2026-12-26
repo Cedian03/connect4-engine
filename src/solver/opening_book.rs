@@ -64,8 +64,10 @@ where
         f.read_exact(val_view)?;
         let vals = val_view.iter().map(|x| *x as i8).collect();
 
+        let partial_key_mask = (1u32 << (8 * key_size)) - 1;
+
         Ok(Self {
-            table: TranspositionTable::from_parts(keys, vals),
+            table: TranspositionTable::from_parts(keys, vals, partial_key_mask),
             depth,
         })
     }

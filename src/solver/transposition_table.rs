@@ -5,6 +5,7 @@ use num_traits::AsPrimitive;
 pub struct TranspositionTable<const W: usize, const H: usize> {
     keys: Vec<u32>,
     vals: Vec<i8>,
+    partial_key_mask: u32,
     size: usize,
 }
 
@@ -15,17 +16,19 @@ impl<const W: usize, const H: usize> TranspositionTable<W, H> {
         Self {
             keys: vec![0; size],
             vals: vec![0; size],
+            partial_key_mask: u32::MAX,
             size,
         }
     }
 
-    pub fn from_parts(keys: Vec<u32>, vals: Vec<i8>) -> Self {
+    pub fn from_parts(keys: Vec<u32>, vals: Vec<i8>, partial_key_mask: u32) -> Self {
         assert!(keys.len() == vals.len());
 
         Self {
             size: keys.len(),
             keys,
             vals,
+            partial_key_mask,
         }
     }
 
@@ -41,14 +44,16 @@ where
 {
     pub fn get(&self, key: BitMask<W, H>) -> Option<i32> {
         let i = self.index(key);
-        (self.keys[i] == key.as_())
+        let partial_key = <BitMask<W, H> as AsPrimitive<u32>>::as_(key) & self.partial_key_mask;
+        (self.keys[i] == partial_key)
             .then(|| self.vals[i] as i32)
             .filter(|&v| v != 0)
     }
 
     pub fn put(&mut self, key: BitMask<W, H>, val: i8) {
         let i = self.index(key);
-        self.keys[i] = key.as_();
+        let partial_key = <BitMask<W, H> as AsPrimitive<u32>>::as_(key) & self.partial_key_mask;
+        self.keys[i] = partial_key;
         self.vals[i] = val;
     }
 
