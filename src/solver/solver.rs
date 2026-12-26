@@ -177,21 +177,22 @@ where
     }
 
     fn negamax(&mut self, board: &BitBoard<W, H>, mut alpha: i32, mut beta: i32) -> i32 {
-        assert!(alpha < beta);
-        assert!(!board.can_win_next());
+        debug_assert!(alpha < beta);
+        debug_assert!(!board.can_win_next());
 
         self.searched += 1;
 
+        let half_turn = board.half_turn();
         let possible = board.possible_non_losing_moves();
         if possible.is_zero() {
-            return -(Self::MAX_DEPTH - board.half_turn()) / 2;
+            return -(Self::MAX_DEPTH - half_turn) / 2;
         }
 
-        if board.half_turn() >= Self::MAX_DEPTH - 2 {
+        if half_turn >= Self::MAX_DEPTH - 2 {
             return 0;
         }
 
-        let mut min = -(Self::MAX_DEPTH - 2 - board.half_turn()) / 2;
+        let mut min = -(Self::MAX_DEPTH - 2 - half_turn) / 2;
         if alpha < min {
             alpha = min;
             if alpha >= beta {
@@ -199,7 +200,7 @@ where
             }
         }
 
-        let mut max = (Self::MAX_DEPTH - 1 - board.half_turn()) / 2;
+        let mut max = (Self::MAX_DEPTH - 1 - half_turn) / 2;
         if beta > max {
             beta = max;
             if alpha >= beta {
