@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use connect4_engine::{DefaultBoard as Board, OpeningBook};
+use connect4_engine::{DefaultBoard as Board, OpeningBook, Solver};
 
 const BOOK_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/data/opening.book");
 
@@ -15,12 +15,22 @@ fn test_opening_book_lookups_use_full_key_for_index() {
     let book = OpeningBook::open(BOOK_PATH).unwrap();
     assert_eq!(book.depth(), 14);
 
-    assert_eq!(book.get(&board_from("")), Some(20));
-    assert_eq!(book.get(&board_from("d")), Some(18));
-    assert_eq!(book.get(&board_from("da")), Some(23));
-    assert_eq!(book.get(&board_from("dad")), Some(15));
-    assert_eq!(book.get(&board_from("dada")), Some(30));
-    assert_eq!(book.get(&board_from("ddd")), Some(18));
+    assert_eq!(book.get(&board_from("")), Some(1));
+    assert_eq!(book.get(&board_from("d")), Some(-1));
+    assert_eq!(book.get(&board_from("da")), Some(4));
+    assert_eq!(book.get(&board_from("dad")), Some(-4));
+    assert_eq!(book.get(&board_from("dada")), Some(11));
+    assert_eq!(book.get(&board_from("ddd")), Some(-1));
+}
+
+#[test]
+fn test_solver_uses_decoded_opening_book_score() {
+    let book = OpeningBook::open(BOOK_PATH).unwrap();
+    let mut solver = Solver::new().with_book(book);
+
+    let board = board_from("CBAFDFBE");
+    assert_eq!(solver.evaluate(&board), 11);
+    assert!(solver.searched() <= 2);
 }
 
 #[test]

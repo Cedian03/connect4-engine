@@ -28,7 +28,7 @@ impl<const W: usize, const H: usize> Solver<W, H> {
     const TABLE_LOG_SIZE: usize = 24;
 
     const MAX_DEPTH: i32 = (W * H) as i32;
-    const MIN_SCORE: i32 = -Self::MAX_DEPTH / 2 + 3;
+    pub(crate) const MIN_SCORE: i32 = -Self::MAX_DEPTH / 2 + 3;
     const MAX_SCORE: i32 = (Self::MAX_DEPTH + 1) / 2 - 3;
 
     const COLUMN_ORDER: [usize; W] = Self::column_order();
@@ -175,8 +175,8 @@ where
         }
 
         if let Some(book) = &self.book {
-            if let Some(val) = book.get(&board) {
-                return val + Self::MIN_SCORE - 1;
+            if let Some(val) = book.get(board) {
+                return val;
             }
         }
 

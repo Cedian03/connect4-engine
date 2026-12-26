@@ -6,6 +6,7 @@ use std::path::Path;
 use crate::board::{magic::*, Board};
 
 use super::transposition_table::{table_size, TranspositionTable};
+use super::Solver;
 
 pub struct OpeningBook<const W: usize, const H: usize> {
     table: TranspositionTable<W, H>,
@@ -96,6 +97,7 @@ where
         (p.half_turn() <= self.depth as i32)
             .then(|| self.table.get(p.key_3()))
             .flatten()
+            .map(|val| val + Solver::<W, H>::MIN_SCORE - 1)
     }
 
     pub fn depth(&self) -> usize {
