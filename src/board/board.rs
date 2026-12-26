@@ -48,9 +48,12 @@ where
     }
 
     pub fn try_play_sequence<I: IntoIterator<Item = usize>>(&mut self, sequence: I) -> Result<()> {
-        sequence
-            .into_iter()
-            .try_for_each(|col| self.play(col).map(|_| ()))
+        let mut board = *self;
+        for col in sequence {
+            board.play(col)?;
+        }
+        *self = board;
+        Ok(())
     }
 
     pub fn try_play_string(&mut self, string: &str) -> Result<()> {

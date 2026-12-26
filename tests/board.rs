@@ -69,11 +69,38 @@ fn test_opponent_can_win() {
 }
 
 #[test]
+fn test_try_play_sequence_is_transactional() {
+    let mut board = Board::new();
+    for _ in 0..board.height() {
+        board.play(0).unwrap();
+    }
+    let before = format!("{board}");
+
+    assert!(matches!(
+        board.try_play_sequence([1, 0]),
+        Err(Error::ColumnIsFull(0))
+    ));
+    assert_eq!(format!("{board}"), before);
+
+    assert!(matches!(
+        board.try_play_string("ba"),
+        Err(Error::ColumnIsFull(0))
+    ));
+    assert_eq!(format!("{board}"), before);
+
+    board.try_play_sequence([1, 2]).unwrap();
+    assert_eq!(board.half_turn(), 8);
+}
+
+#[test]
 fn test_sequence_stops_after_winning_move() {
     let mut board = Board::new();
     assert!(matches!(
         board.try_play_string("dadadada"),
         Err(Error::GameOver)
     ));
+    assert!(board.is_empty());
+
+    board.try_play_string("dadadad").unwrap();
     assert_eq!(board.winner(), Some(Disk::X));
 }
