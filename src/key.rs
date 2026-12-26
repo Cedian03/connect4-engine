@@ -22,3 +22,25 @@ impl_table_key!(u16, usize);
 impl_table_key!(u32, usize);
 impl_table_key!(u64, u64);
 impl_table_key!(u128, u128);
+
+pub trait PartialKey: Copy + Default + PartialEq {
+    fn from_partial(partial: u32) -> Self;
+}
+
+impl PartialKey for u8 {
+    fn from_partial(partial: u32) -> Self {
+        partial as u8
+    }
+}
+
+impl PartialKey for u16 {
+    fn from_partial(partial: u32) -> Self {
+        partial as u16
+    }
+}
+
+impl PartialKey for u32 {
+    fn from_partial(partial: u32) -> Self {
+        partial
+    }
+}

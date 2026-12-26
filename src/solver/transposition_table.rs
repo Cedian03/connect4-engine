@@ -1,18 +1,19 @@
 use std::fmt;
 
-use crate::key::TableKey;
+use crate::key::{PartialKey, TableKey};
 
-// Stored keys are truncated to 32 bits. Partial key + prime index is
-// collision-free only while full keys stay below `size * 2^32`; this is safe
-// for 7x6 (`u64` keys) but not guaranteed for larger boards.
-pub struct TranspositionTable<const W: usize, const H: usize> {
-    keys: Vec<u32>,
+// Partial key + prime index is collision-free only while full keys stay below
+// `size * 2^(8 * sizeof(K))`; solver uses u32 partial keys (safe for 7x6 u64
+// keys, not guaranteed for larger boards), opening book uses u8 keys validated
+// against the table size.
+pub struct TranspositionTable<const W: usize, const H: usize, K: PartialKey = u32> {
+    keys: Vec<K>,
     vals: Vec<i8>,
     partial_key_mask: u32,
     size: usize,
 }
 
-impl<const W: usize, const H: usize> fmt::Debug for TranspositionTable<W, H> {
+impl<const W: usize, const H: usize, K: PartialKey> fmt::Debug for TranspositionTable<W, H, K> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("TranspositionTable")
             .field("size", &self.size)
@@ -21,19 +22,19 @@ impl<const W: usize, const H: usize> fmt::Debug for TranspositionTable<W, H> {
     }
 }
 
-impl<const W: usize, const H: usize> TranspositionTable<W, H> {
+impl<const W: usize, const H: usize, K: PartialKey> TranspositionTable<W, H, K> {
     pub fn new(log_size: usize) -> Self {
         let size = table_size(log_size);
 
         Self {
-            keys: vec![0; size],
+            keys: vec![K::default(); size],
             vals: vec![0; size],
             partial_key_mask: u32::MAX,
             size,
         }
     }
 
-    pub fn from_parts(keys: Vec<u32>, vals: Vec<i8>, partial_key_mask: u32) -> Self {
+    pub fn from_parts(keys: Vec<K>, vals: Vec<i8>, partial_key_mask: u32) -> Self {
         assert!(keys.len() == vals.len());
 
         Self {
@@ -45,21 +46,21 @@ impl<const W: usize, const H: usize> TranspositionTable<W, H> {
     }
 
     pub fn clear(&mut self) {
-        self.keys.iter_mut().for_each(|x| *x = 0);
+        self.keys.iter_mut().for_each(|x| *x = K::default());
         self.vals.iter_mut().for_each(|x| *x = 0);
     }
 
-    pub fn get<K: TableKey>(&self, key: K) -> Option<i32> {
+    pub fn get<T: TableKey>(&self, key: T) -> Option<i32> {
         let i = key.index(self.size);
-        let partial_key = key.partial(self.partial_key_mask);
+        let partial_key = K::from_partial(key.partial(self.partial_key_mask));
         (self.keys[i] == partial_key)
             .then(|| self.vals[i] as i32)
             .filter(|&v| v != 0)
     }
 
-    pub fn put<K: TableKey>(&mut self, key: K, val: i8) {
+    pub fn put<T: TableKey>(&mut self, key: T, val: i8) {
         let i = key.index(self.size);
-        let partial_key = key.partial(self.partial_key_mask);
+        let partial_key = K::from_partial(key.partial(self.partial_key_mask));
         self.keys[i] = partial_key;
         self.vals[i] = val;
     }

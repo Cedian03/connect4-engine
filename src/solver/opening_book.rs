@@ -9,7 +9,7 @@ use super::transposition_table::{table_size, TranspositionTable};
 use super::Solver;
 
 pub struct OpeningBook<const W: usize, const H: usize> {
-    table: TranspositionTable<W, H>,
+    table: TranspositionTable<W, H, u8>,
     depth: usize,
 }
 
@@ -86,15 +86,12 @@ where
             return Err(BookError::InvalidHeader);
         }
 
-        let mut buf = vec![0; usize::max(key_bytes, val_bytes)];
+        let mut keys = vec![0u8; key_bytes];
+        f.read_exact(&mut keys)?;
 
-        let key_view = &mut buf[0..key_bytes];
-        f.read_exact(key_view)?;
-        let keys = key_view.iter().map(|x| *x as u32).collect();
-
-        let val_view = &mut buf[0..val_bytes];
-        f.read_exact(val_view)?;
-        let vals = val_view.iter().map(|x| *x as i8).collect();
+        let mut val_buf = vec![0u8; val_bytes];
+        f.read_exact(&mut val_buf)?;
+        let vals = val_buf.into_iter().map(|x| x as i8).collect();
 
         let partial_key_mask = (1u32 << (8 * key_size)) - 1;
 
