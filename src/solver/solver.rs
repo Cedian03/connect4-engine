@@ -46,9 +46,14 @@ impl<const W: usize, const H: usize> Solver<W, H> {
         self.searched
     }
 
+    /// Resets the search node counter without clearing the transposition table.
+    pub fn reset_searched(&mut self) {
+        self.searched = 0;
+    }
+
     pub fn clear(&mut self) {
         self.table.clear();
-        self.searched = 0;
+        self.reset_searched();
     }
 
     const fn column_order() -> [usize; W] {

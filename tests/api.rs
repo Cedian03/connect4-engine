@@ -34,6 +34,23 @@ fn test_book_error_is_exported() {
 }
 
 #[test]
+fn test_reset_searched_resets_counter() {
+    let mut board = DefaultBoard::new();
+    board
+        .try_play_string("BBEBEGFBECDFBBDDAAAEFCCFECDCFGACEADDA")
+        .unwrap();
+
+    let mut solver = Solver::new();
+    assert_eq!(solver.evaluate(&board), -1);
+    assert!(solver.searched() > 0);
+
+    solver.reset_searched();
+    assert_eq!(solver.searched(), 0);
+    assert_eq!(solver.evaluate(&board), -1);
+    assert!(solver.searched() > 0);
+}
+
+#[test]
 fn test_solver_debug_is_compact() {
     let solver = Solver::<7, 6>::new();
     let debug = format!("{solver:?}");
