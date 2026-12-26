@@ -2,6 +2,12 @@
 name = "connect4_engine"
 version = "0.1.0"
 edition = "2021"
+description = "Connect 4 solver using bitboards, alpha-beta search, transposition tables, and an opening book"
+license = "AGPL-3.0-or-later"
+repository = "https://github.com/Cedian03/connect4-engine"
+readme = "README.md"
+keywords = ["connect4", "game", "solver", "bitboard"]
+categories = ["game-development", "algorithms"]
 
 [workspace]
 members = ["bench"]
