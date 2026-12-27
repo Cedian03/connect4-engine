@@ -7,7 +7,7 @@ Rust port of Pascal Pons' Connect 4 solver (AGPL-3.0-or-later, see `LICENSE`). L
 - Format: `cargo fmt --check`
 - Lint: `cargo clippy --workspace --all-targets --release -- -D warnings`
 - Test: `cargo test --release` (medium/hard Pons suites are `#[ignore]`)
-- Bench: `cargo run --package bench --release [-- --book --suite NAME --limit N --repeat N --tsv]`
+- Bench: `RUSTFLAGS="-C target-cpu=native" cargo build --release --package bench` (local x86_64; use same flags for baseline and candidates; ~9–10% faster via POPCNT)
 - Compare: `uv run scripts/bench_compare.py base=PATH cand=PATH`
 
 CI runs format, lint, and tests (`.github/workflows/ci.yml`).

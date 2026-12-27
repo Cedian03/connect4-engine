@@ -23,6 +23,10 @@ cargo run --example cli_eval --release -- "d"
 cargo run --example cli_game --release
 ```
 
+## Performance
+
+Default builds target baseline x86-64. For local builds on x86-64, `RUSTFLAGS="-C target-cpu=native" cargo build --release` enables POPCNT (and other host CPU features), ~9–10% faster. Native binaries are tied to the build CPU; use `-C target-feature=+popcnt` if sharing across machines.
+
 ## License
 
 This project is licensed under the GNU Affero General Public License v3.0 or later (AGPL-3.0-or-later). See [LICENSE](LICENSE).
