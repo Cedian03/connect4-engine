@@ -33,8 +33,6 @@ impl<const W: usize, const H: usize> Solver<W, H> {
     pub(crate) const MIN_SCORE: i32 = -Self::MAX_DEPTH / 2 + 3;
     const MAX_SCORE: i32 = (Self::MAX_DEPTH + 1) / 2 - 3;
 
-    const COLUMN_ORDER: [usize; W] = Self::column_order();
-
     /// Creates a solver with an empty transposition table and no opening book.
     pub fn new() -> Self {
         Self::default()
@@ -60,23 +58,6 @@ impl<const W: usize, const H: usize> Solver<W, H> {
     pub fn clear(&mut self) {
         self.table.clear();
         self.reset_searched();
-    }
-
-    const fn column_order() -> [usize; W] {
-        let mut order = [0; W];
-
-        let mut i = 0;
-        while i < W {
-            order[i] = match i % 2 {
-                0 => W / 2 + (i / 2),
-                1 => W / 2 - (i / 2 + 1),
-                _ => unreachable!(),
-            };
-
-            i += 1;
-        }
-
-        order
     }
 }
 
@@ -260,47 +241,118 @@ where
             }
         }
 
-        let zero = BitMask::<W, H>::default();
-        let mut child_entries: [(BitMask<W, H>, BitMask<W, H>, usize); W] = [(zero, zero, 0); W];
-        for (col, slot) in child_entries.iter_mut().enumerate() {
-            let mask = possible & BitBoard::<W, H>::column_mask(col);
-            if mask.is_not_zero() {
+        let node = Node {
+            key,
+            ply,
+            table_index,
+        };
+        let move_count = possible.count_ones();
+        if move_count == 1 {
+            let (child_key, child_index) = self.child_key_index(board, possible, half_turn + 1);
+            let child = Child {
+                mask: possible,
+                key: child_key,
+                index: child_index,
+            };
+            return self.search_children(board, node, alpha, beta, std::iter::once(child));
+        }
+
+        if move_count == 2 {
+            let rest = possible & (possible - BitMask::<W, H>::from(1));
+            let low = possible ^ rest;
+            let high = rest;
+            let low_col = low.trailing_zeros() as usize / (H + 1);
+            let high_col = high.trailing_zeros() as usize / (H + 1);
+            let low_score = Self::heuristic(board, low);
+            let high_score = Self::heuristic(board, high);
+            let low_rank = MoveSorter::<W, H>::center_rank(low_col);
+            let high_rank = MoveSorter::<W, H>::center_rank(high_col);
+            let moves =
+                if high_score > low_score || (high_score == low_score && high_rank < low_rank) {
+                    [high, low]
+                } else {
+                    [low, high]
+                };
+            let children = moves.map(|mask| {
                 let (child_key, child_index) = self.child_key_index(board, mask, half_turn + 1);
-                *slot = (mask, child_key, child_index);
-            }
-        }
-        let mut moves = MoveSorter::default();
-        for col in Self::COLUMN_ORDER.into_iter().rev() {
-            let (mask, _, _) = child_entries[col];
-            if mask.is_not_zero() {
-                moves.add(col as u8, Self::heuristic(board, mask));
-            }
+                Child {
+                    mask,
+                    key: child_key,
+                    index: child_index,
+                }
+            });
+            return self.search_children(board, node, alpha, beta, children);
         }
 
-        for entry in moves {
-            let (next, next_key, next_index) = child_entries[entry.col as usize];
+        let moves = self.build_moves(board, possible, half_turn);
+        self.search_children(board, node, alpha, beta, moves)
+    }
+
+    #[inline(always)]
+    fn search_children<I>(
+        &mut self,
+        board: &BitBoard<W, H>,
+        node: Node<W, H>,
+        mut alpha: i32,
+        beta: i32,
+        children: I,
+    ) -> i32
+    where
+        I: IntoIterator<Item = Child<W, H>>,
+    {
+        for child in children {
             let mut new_board = *board;
-            new_board.play_mask(next);
-            let score = -self.negamax(&new_board, next_key, next_index, -beta, -alpha);
-
+            new_board.play_mask(child.mask);
+            let score = -self.negamax(&new_board, child.key, child.index, -beta, -alpha);
             if score >= beta {
                 self.table.put_index(
-                    key,
-                    ply,
-                    table_index,
+                    node.key,
+                    node.ply,
+                    node.table_index,
                     (score + Self::MAX_SCORE - 2 * Self::MIN_SCORE + 2) as i8,
                 );
                 return score;
             }
-
             if score > alpha {
                 alpha = score;
             }
         }
-
-        self.table
-            .put_index(key, ply, table_index, (alpha - Self::MIN_SCORE + 1) as i8);
+        self.table.put_index(
+            node.key,
+            node.ply,
+            node.table_index,
+            (alpha - Self::MIN_SCORE + 1) as i8,
+        );
         alpha
+    }
+
+    #[inline]
+    fn build_moves(
+        &self,
+        board: &BitBoard<W, H>,
+        possible: BitMask<W, H>,
+        half_turn: i32,
+    ) -> MoveSorter<W, H> {
+        let mut moves = MoveSorter::default();
+        let mut remaining = possible;
+        let one = BitMask::<W, H>::from(1);
+        while remaining.is_not_zero() {
+            let rest = remaining & (remaining - one);
+            let mask = remaining ^ rest;
+            remaining = rest;
+            let col = mask.trailing_zeros() as usize / (H + 1);
+            let (child_key, child_index) = self.child_key_index(board, mask, half_turn + 1);
+            moves.add(
+                Child {
+                    mask,
+                    key: child_key,
+                    index: child_index,
+                },
+                MoveSorter::<W, H>::center_rank(col),
+                Self::heuristic(board, mask),
+            );
+        }
+        moves
     }
 
     #[inline]
@@ -346,7 +398,7 @@ struct MoveSorter<const W: usize, const H: usize>
 where
     Board<W, H>: AsBitBoard,
 {
-    entries: [Entry; W],
+    entries: [Entry<W, H>; W],
     len: usize,
 }
 
@@ -357,15 +409,65 @@ where
     fn default() -> Self {
         Self {
             len: 0,
-            entries: [Default::default(); W],
+            entries: [Entry::default(); W],
         }
     }
 }
 
-#[derive(Debug, Copy, Clone, Default)]
-struct Entry {
-    col: u8,
+#[derive(Debug, Copy, Clone)]
+struct Node<const W: usize, const H: usize>
+where
+    Board<W, H>: AsBitBoard,
+{
+    key: BitMask<W, H>,
+    ply: usize,
+    table_index: usize,
+}
+
+#[derive(Debug, Copy, Clone)]
+struct Child<const W: usize, const H: usize>
+where
+    Board<W, H>: AsBitBoard,
+{
+    mask: BitMask<W, H>,
+    key: BitMask<W, H>,
+    index: usize,
+}
+
+impl<const W: usize, const H: usize> Default for Child<W, H>
+where
+    Board<W, H>: AsBitBoard,
+{
+    fn default() -> Self {
+        Self {
+            mask: BitMask::<W, H>::default(),
+            key: BitMask::<W, H>::default(),
+            index: 0,
+        }
+    }
+}
+
+#[derive(Debug, Copy, Clone)]
+struct Entry<const W: usize, const H: usize>
+where
+    Board<W, H>: AsBitBoard,
+{
+    child: Child<W, H>,
+    rank: u8,
     score: u32,
+}
+
+impl<const W: usize, const H: usize> Default for Entry<W, H>
+where
+    Board<W, H>: AsBitBoard,
+{
+    fn default() -> Self {
+        Self {
+            child: Child::default(),
+            rank: 0,
+            score: 0,
+        }
+    }
 }
 
 impl<const W: usize, const H: usize> MoveSorter<W, H>
@@ -373,14 +475,33 @@ where
     Board<W, H>: AsBitBoard,
 {
     #[inline(always)]
-    fn add(&mut self, col: u8, score: u32) {
+    fn center_rank(col: usize) -> u8 {
+        let center = W / 2;
+        let dist = col.abs_diff(center);
+        if dist == 0 {
+            0
+        } else if col < center {
+            (2 * dist - 1) as u8
+        } else {
+            (2 * dist) as u8
+        }
+    }
+
+    #[inline(always)]
+    fn add(&mut self, child: Child<W, H>, rank: u8, score: u32) {
+        let entry = Entry { child, rank, score };
         let mut pos = self.len;
-        while pos != 0 && self.entries[pos - 1].score > score {
+        while pos != 0 && Self::is_better(&self.entries[pos - 1], &entry) {
             self.entries[pos] = self.entries[pos - 1];
             pos -= 1;
         }
-        self.entries[pos] = Entry { col, score };
+        self.entries[pos] = entry;
         self.len += 1;
+    }
+
+    #[inline(always)]
+    fn is_better(a: &Entry<W, H>, b: &Entry<W, H>) -> bool {
+        a.score > b.score || (a.score == b.score && a.rank < b.rank)
     }
 }
 
@@ -388,7 +509,7 @@ impl<const W: usize, const H: usize> Iterator for MoveSorter<W, H>
 where
     Board<W, H>: AsBitBoard,
 {
-    type Item = Entry;
+    type Item = Child<W, H>;
 
     #[inline(always)]
     fn next(&mut self) -> Option<Self::Item> {
@@ -396,7 +517,7 @@ where
             None
         } else {
             self.len -= 1;
-            Some(self.entries[self.len])
+            Some(self.entries[self.len].child)
         }
     }
 }
