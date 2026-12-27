@@ -17,7 +17,7 @@ struct Entry<K> {
 // against the table size.
 pub struct TranspositionTable<const W: usize, const H: usize, K: PartialKey = u32> {
     entries: Vec<Entry<K>>,
-    partial_key_mask: u32,
+    partial_key_mask: u64,
     size: usize,
 }
 
@@ -32,16 +32,18 @@ impl<const W: usize, const H: usize, K: PartialKey> fmt::Debug for Transposition
 
 impl<const W: usize, const H: usize, K: PartialKey> TranspositionTable<W, H, K> {
     pub fn new(log_size: usize) -> Self {
-        let size = table_size(log_size);
+        Self::with_size(table_size(log_size))
+    }
 
+    pub fn with_size(size: usize) -> Self {
         Self {
             entries: vec![Entry::default(); size],
-            partial_key_mask: u32::MAX,
+            partial_key_mask: u64::MAX,
             size,
         }
     }
 
-    pub fn from_parts(keys: Vec<K>, vals: Vec<i8>, partial_key_mask: u32) -> Self {
+    pub fn from_parts(keys: Vec<K>, vals: Vec<i8>, partial_key_mask: u64) -> Self {
         assert!(keys.len() == vals.len());
         let size = keys.len();
         let entries = keys
@@ -96,8 +98,97 @@ impl<const W: usize, const H: usize, K: PartialKey> TranspositionTable<W, H, K> 
     }
 }
 
+/// Experimental ply-partitioned table with full 64-bit keys for cachefitting.
+pub struct PlyTable<const W: usize, const H: usize> {
+    tables: Vec<TranspositionTable<W, H, u64>>,
+    partitioned: bool,
+}
+
+impl<const W: usize, const H: usize> fmt::Debug for PlyTable<W, H> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let size = self.tables.first().map_or(0, |table| table.size);
+        f.debug_struct("PlyTable")
+            .field("partitions", &self.tables.len())
+            .field("partitioned", &self.partitioned)
+            .field("entries_per_partition", &size)
+            .finish()
+    }
+}
+
+impl<const W: usize, const H: usize> PlyTable<W, H> {
+    const KEY_BITS: usize = W * (H + 1);
+    const PARTITION_LOG: usize = 14;
+
+    pub fn new(log_size: usize) -> Self {
+        let count = W.saturating_mul(H).saturating_sub(2).max(1);
+        let partitioned = count > 1 && Self::KEY_BITS <= 64;
+
+        let tables = if partitioned {
+            let size = table_size_at_least(1 << Self::PARTITION_LOG);
+            (0..count)
+                .map(|_| TranspositionTable::with_size(size))
+                .collect()
+        } else {
+            vec![TranspositionTable::<W, H, u64>::new(log_size)]
+        };
+
+        Self {
+            tables,
+            partitioned,
+        }
+    }
+
+    #[inline]
+    fn table(&self, ply: usize) -> &TranspositionTable<W, H, u64> {
+        if self.partitioned {
+            &self.tables[ply]
+        } else {
+            &self.tables[0]
+        }
+    }
+
+    #[inline]
+    fn table_mut(&mut self, ply: usize) -> &mut TranspositionTable<W, H, u64> {
+        if self.partitioned {
+            &mut self.tables[ply]
+        } else {
+            &mut self.tables[0]
+        }
+    }
+
+    pub fn clear(&mut self) {
+        for table in &mut self.tables {
+            table.clear();
+        }
+    }
+
+    #[inline]
+    pub fn index<T: TableKey>(&self, key: T, ply: usize) -> usize {
+        self.table(ply).index(key)
+    }
+
+    #[inline]
+    pub fn get_index<T: TableKey>(&self, key: T, ply: usize, i: usize) -> Option<i32> {
+        self.table(ply).get_index(key, i)
+    }
+
+    #[inline]
+    pub fn put_index<T: TableKey>(&mut self, key: T, ply: usize, i: usize, val: i8) {
+        self.table_mut(ply).put_index(key, i, val);
+    }
+
+    #[inline]
+    pub fn prefetch_index(&self, ply: usize, i: usize) {
+        self.table(ply).prefetch_index(i);
+    }
+}
+
 pub fn table_size(log_size: usize) -> usize {
     next_prime(1 << log_size)
+}
+
+pub fn table_size_at_least(size: usize) -> usize {
+    next_prime(size.max(3))
 }
 
 fn next_prime(n: usize) -> usize {
@@ -141,5 +232,21 @@ mod tests {
     fn test_entry_layout_is_compact() {
         assert_eq!(std::mem::size_of::<Entry<u32>>(), 5);
         assert_eq!(std::mem::size_of::<Entry<u8>>(), 2);
+    }
+
+    #[test]
+    fn test_ply_table_partitions_full_keys() {
+        let table = PlyTable::<7, 6>::new(24);
+        assert!(table.partitioned);
+        assert_eq!(table.tables.len(), 7 * 6 - 2);
+        assert_eq!(table.tables[0].size, table_size_at_least(1 << 14));
+    }
+
+    #[test]
+    fn test_ply_table_large_board_fallback() {
+        let table = PlyTable::<8, 8>::new(24);
+        assert!(!table.partitioned);
+        assert_eq!(table.tables.len(), 1);
+        assert_eq!(table.tables[0].size, table_size(24));
     }
 }

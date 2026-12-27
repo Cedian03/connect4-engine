@@ -1,6 +1,6 @@
 pub trait TableKey: Copy {
     fn index(self, size: usize) -> usize;
-    fn partial(self, mask: u32) -> u32;
+    fn partial(self, mask: u64) -> u64;
 }
 
 macro_rules! impl_table_key {
@@ -10,8 +10,8 @@ macro_rules! impl_table_key {
                 ((self as $wide) % (size as $wide)) as usize
             }
 
-            fn partial(self, mask: u32) -> u32 {
-                (self as u32) & mask
+            fn partial(self, mask: u64) -> u64 {
+                (self as u64) & mask
             }
         }
     };
@@ -24,23 +24,29 @@ impl_table_key!(u64, u64);
 impl_table_key!(u128, u128);
 
 pub trait PartialKey: Copy + Default + PartialEq {
-    fn from_partial(partial: u32) -> Self;
+    fn from_partial(partial: u64) -> Self;
 }
 
 impl PartialKey for u8 {
-    fn from_partial(partial: u32) -> Self {
+    fn from_partial(partial: u64) -> Self {
         partial as u8
     }
 }
 
 impl PartialKey for u16 {
-    fn from_partial(partial: u32) -> Self {
+    fn from_partial(partial: u64) -> Self {
         partial as u16
     }
 }
 
 impl PartialKey for u32 {
-    fn from_partial(partial: u32) -> Self {
+    fn from_partial(partial: u64) -> Self {
+        partial as u32
+    }
+}
+
+impl PartialKey for u64 {
+    fn from_partial(partial: u64) -> Self {
         partial
     }
 }

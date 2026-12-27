@@ -95,7 +95,7 @@ where
         f.read_exact(&mut val_buf)?;
         let vals = val_buf.into_iter().map(|x| x as i8).collect();
 
-        let partial_key_mask = (1u32 << (8 * key_size)) - 1;
+        let partial_key_mask = (1u64 << (8 * key_size)) - 1;
 
         Ok(Self {
             table: TranspositionTable::from_parts(keys, vals, partial_key_mask),

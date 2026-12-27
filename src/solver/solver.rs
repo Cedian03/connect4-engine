@@ -2,13 +2,13 @@ use std::fmt;
 
 use num_traits::{PrimInt, Zero};
 
-use super::{transposition_table::TranspositionTable, OpeningBook};
+use super::{transposition_table::PlyTable, OpeningBook};
 use crate::board::{magic::*, BitBoard, Board};
 
 /// Connect 4 solver for `W`x`H` boards using negamax, alpha-beta pruning, and
 /// a transposition table.
 pub struct Solver<const W: usize = 7, const H: usize = 6> {
-    table: TranspositionTable<W, H>,
+    table: PlyTable<W, H>,
     book: Option<OpeningBook<W, H>>,
     searched: u64,
 }
@@ -163,7 +163,12 @@ where
 
     fn resolve(&mut self, board: &BitBoard<W, H>, mut min: i32, mut max: i32) -> i32 {
         let key = board.key();
-        let table_index = self.table.index(key);
+        let half_turn = board.half_turn();
+        let table_index = if half_turn < Self::MAX_DEPTH - 2 {
+            self.table.index(key, half_turn as usize)
+        } else {
+            0
+        };
         while min < max {
             let mut med = min + (max - min) / 2;
             if med <= 0 && min / 2 < med {
@@ -194,13 +199,17 @@ where
     ) -> i32 {
         debug_assert!(alpha < beta);
         debug_assert!(!board.can_win_next());
-        debug_assert_eq!(self.table.index(key), table_index);
 
         self.searched += 1;
 
-        self.table.prefetch_index(table_index);
-
         let half_turn = board.half_turn();
+        let ply = half_turn as usize;
+        let has_table = half_turn < Self::MAX_DEPTH - 2;
+        if has_table {
+            debug_assert_eq!(self.table.index(key, ply), table_index);
+            self.table.prefetch_index(ply, table_index);
+        }
+
         let possible = board.possible_non_losing_moves();
         if possible.is_zero() {
             return -(Self::MAX_DEPTH - half_turn) / 2;
@@ -232,7 +241,7 @@ where
             }
         }
 
-        if let Some(val) = self.table.get_index(key, table_index) {
+        if let Some(val) = self.table.get_index(key, ply, table_index) {
             if val > Self::MAX_SCORE - Self::MIN_SCORE + 1 {
                 min = val + 2 * Self::MIN_SCORE - Self::MAX_SCORE - 2;
                 if alpha < min {
@@ -257,8 +266,7 @@ where
         for (col, slot) in child_entries.iter_mut().enumerate() {
             let mask = possible & BitBoard::<W, H>::column_mask(col);
             if mask.is_not_zero() {
-                let (child_key, child_index) = self.child_key_index(board, mask);
-                self.table.prefetch_index(child_index);
+                let (child_key, child_index) = self.child_key_index(board, mask, half_turn + 1);
                 *slot = (mask, child_key, child_index);
             }
         }
@@ -281,6 +289,7 @@ where
             if score >= beta {
                 self.table.put_index(
                     key,
+                    ply,
                     table_index,
                     (score + Self::MAX_SCORE - 2 * Self::MIN_SCORE + 2) as i8,
                 );
@@ -293,7 +302,7 @@ where
         }
 
         self.table
-            .put_index(key, table_index, (alpha - Self::MIN_SCORE + 1) as i8);
+            .put_index(key, ply, table_index, (alpha - Self::MIN_SCORE + 1) as i8);
         alpha
     }
 
@@ -301,11 +310,20 @@ where
         &self,
         board: &BitBoard<W, H>,
         mask: BitMask<W, H>,
+        child_half_turn: i32,
     ) -> (BitMask<W, H>, usize) {
         let mut child = *board;
         child.play_mask(mask);
         let key = child.key();
-        (key, self.table.index(key))
+        let index = if child_half_turn < Self::MAX_DEPTH - 2 {
+            let child_ply = child_half_turn as usize;
+            let index = self.table.index(key, child_ply);
+            self.table.prefetch_index(child_ply, index);
+            index
+        } else {
+            0
+        };
+        (key, index)
     }
 
     fn heuristic(position: &BitBoard<W, H>, mask: BitMask<W, H>) -> u32 {
@@ -317,7 +335,7 @@ where
 impl<const W: usize, const H: usize> Default for Solver<W, H> {
     fn default() -> Self {
         Self {
-            table: TranspositionTable::new(Self::TABLE_LOG_SIZE),
+            table: PlyTable::new(Self::TABLE_LOG_SIZE),
             book: None,
             searched: 0,
         }
