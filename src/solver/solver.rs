@@ -4,6 +4,7 @@ use num_traits::{PrimInt, Zero};
 
 use super::{transposition_table::PlyTable, OpeningBook};
 use crate::board::{magic::*, BitBoard, Board};
+use crate::{Error, Result};
 
 /// Connect 4 solver for `W`x`H` boards using negamax, alpha-beta pruning, and
 /// a transposition table.
@@ -67,22 +68,23 @@ where
 {
     /// Scores every playable column from the side-to-move's perspective.
     ///
-    /// `None` marks a full column. `board` must not already contain an
-    /// alignment for either player.
-    pub fn analyze(&mut self, board: &Board<W, H>) -> [Option<i32>; W] {
+    /// `None` marks a full column. Returns [`Error::PositionAlreadyWon`] if
+    /// `board` already contains an alignment for either player.
+    pub fn analyze(&mut self, board: &Board<W, H>) -> Result<[Option<i32>; W]> {
         self.analyze_inner(board.bitboard(), false)
     }
 
     /// Weak variant of [`Self::analyze`] that resolves outcome signs instead
     /// of exact distance-to-win scores.
     ///
-    /// `board` must not already contain an alignment for either player.
-    pub fn analyze_weak(&mut self, board: &Board<W, H>) -> [Option<i32>; W] {
+    /// Returns [`Error::PositionAlreadyWon`] if `board` already contains an
+    /// alignment for either player.
+    pub fn analyze_weak(&mut self, board: &Board<W, H>) -> Result<[Option<i32>; W]> {
         self.analyze_inner(board.bitboard(), true)
     }
 
-    fn analyze_inner(&mut self, board: &BitBoard<W, H>, weak: bool) -> [Option<i32>; W] {
-        debug_assert!(!board.has_any_alignment());
+    fn analyze_inner(&mut self, board: &BitBoard<W, H>, weak: bool) -> Result<[Option<i32>; W]> {
+        Self::check_position(board)?;
         let mut evals = [None; W];
         for (col, slot) in evals.iter_mut().enumerate() {
             if board.can_play_column(col) {
@@ -101,7 +103,7 @@ where
             }
         }
 
-        evals
+        Ok(evals)
     }
 
     /// Returns the exact score for `board` from the side-to-move's perspective.
@@ -109,9 +111,19 @@ where
     /// Positive scores are wins for the side to move, zero is a draw, and
     /// negative scores are losses. Larger magnitudes mean faster wins.
     ///
-    /// `board` must not already contain an alignment for either player.
-    pub fn evaluate(&mut self, board: &Board<W, H>) -> i32 {
-        self.evaluate_position(board.bitboard())
+    /// Returns [`Error::PositionAlreadyWon`] if `board` already contains an
+    /// alignment for either player.
+    pub fn evaluate(&mut self, board: &Board<W, H>) -> Result<i32> {
+        Self::check_position(board.bitboard())?;
+        Ok(self.evaluate_position(board.bitboard()))
+    }
+
+    fn check_position(board: &BitBoard<W, H>) -> Result<()> {
+        if board.has_any_alignment() {
+            Err(Error::PositionAlreadyWon)
+        } else {
+            Ok(())
+        }
     }
 
     fn evaluate_position(&mut self, board: &BitBoard<W, H>) -> i32 {
@@ -128,9 +140,11 @@ where
 
     /// Weak variant of [`Self::evaluate`] that resolves only the outcome sign.
     ///
-    /// `board` must not already contain an alignment for either player.
-    pub fn evaluate_weak(&mut self, board: &Board<W, H>) -> i32 {
-        self.evaluate_weak_position(board.bitboard())
+    /// Returns [`Error::PositionAlreadyWon`] if `board` already contains an
+    /// alignment for either player.
+    pub fn evaluate_weak(&mut self, board: &Board<W, H>) -> Result<i32> {
+        Self::check_position(board.bitboard())?;
+        Ok(self.evaluate_weak_position(board.bitboard()))
     }
 
     fn evaluate_weak_position(&mut self, board: &BitBoard<W, H>) -> i32 {

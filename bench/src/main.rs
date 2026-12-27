@@ -135,7 +135,7 @@ fn main() {
                 board.try_play_string(&case.opening_sequence).unwrap();
 
                 let start = Instant::now();
-                let evaluation = solver.evaluate(&board);
+                let evaluation = solver.evaluate(&board).unwrap();
                 total_time += start.elapsed();
 
                 assert_eq!(evaluation, case.expected_evaluation);

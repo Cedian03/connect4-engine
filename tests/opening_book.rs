@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
-use connect4_engine::{DefaultBoard as Board, OpeningBook, Solver};
+use connect4_engine::{BookError, BookFormatError, DefaultBoard as Board, OpeningBook, Solver};
 
 const BOOK_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/data/opening.book");
 
@@ -40,7 +40,7 @@ fn test_solver_uses_decoded_opening_book_score() {
     let mut solver = Solver::new().with_book(book);
 
     let board = board_from("CBAFDFBE");
-    assert_eq!(solver.evaluate(&board), 11);
+    assert_eq!(solver.evaluate(&board), Ok(11));
     assert!(solver.searched() <= 2);
 }
 
@@ -71,21 +71,66 @@ fn write_temp_book(name: &str, bytes: &[u8]) -> PathBuf {
 #[test]
 fn test_open_rejects_header_with_oversized_table() {
     let path = write_temp_book("oversized", &[7, 6, 14, 1, 1, 40]);
-    assert!(OpeningBook::<7, 6>::open(&path).is_err());
+    assert!(matches!(
+        OpeningBook::<7, 6>::open(&path),
+        Err(BookError::InvalidFormat(
+            BookFormatError::FileTooSmall { .. }
+        ))
+    ));
     let _ = std::fs::remove_file(path);
 }
 
 #[test]
 fn test_open_rejects_truncated_book() {
     let path = write_temp_book("truncated", &[7, 6, 14, 1, 1, 24]);
-    assert!(OpeningBook::<7, 6>::open(&path).is_err());
+    assert!(matches!(
+        OpeningBook::<7, 6>::open(&path),
+        Err(BookError::InvalidFormat(
+            BookFormatError::FileTooSmall { .. }
+        ))
+    ));
+    let _ = std::fs::remove_file(path);
+}
+
+#[test]
+fn test_open_rejects_mismatched_board_dimensions() {
+    let path = write_temp_book("width", &[6, 6, 14, 1, 1, 24]);
+    assert!(matches!(
+        OpeningBook::<7, 6>::open(&path),
+        Err(BookError::InvalidFormat(BookFormatError::WidthMismatch {
+            expected: 7,
+            found: 6
+        }))
+    ));
     let _ = std::fs::remove_file(path);
 }
 
 #[test]
 fn test_open_rejects_even_table_size() {
     let path = write_temp_book("even-table", &[7, 6, 0, 1, 1, 1, 0, 0, 0, 0]);
-    assert!(OpeningBook::<7, 6>::open(&path).is_err());
+    assert!(matches!(
+        OpeningBook::<7, 6>::open(&path),
+        Err(BookError::InvalidFormat(
+            BookFormatError::InvalidTableLogSize(1)
+        ))
+    ));
+    let _ = std::fs::remove_file(path);
+}
+
+#[test]
+fn test_open_rejects_file_size_mismatch() {
+    let mut bytes = vec![7, 6, 0, 1, 1, 4];
+    bytes.extend_from_slice(&[0; 32]);
+    let path = write_temp_book("file-size", &bytes);
+    assert!(matches!(
+        OpeningBook::<7, 6>::open(&path),
+        Err(BookError::InvalidFormat(
+            BookFormatError::FileSizeMismatch {
+                expected: 40,
+                found: 38
+            }
+        ))
+    ));
     let _ = std::fs::remove_file(path);
 }
 
@@ -94,7 +139,12 @@ fn test_open_rejects_key_range_larger_than_table() {
     let mut bytes = vec![7, 6, 42, 1, 1, 4];
     bytes.extend_from_slice(&[0; 34]);
     let path = write_temp_book("key-range", &bytes);
-    assert!(OpeningBook::<7, 6>::open(&path).is_err());
+    assert!(matches!(
+        OpeningBook::<7, 6>::open(&path),
+        Err(BookError::InvalidFormat(
+            BookFormatError::InvalidKeyRange { .. }
+        ))
+    ));
     let _ = std::fs::remove_file(path);
 }
 
@@ -105,7 +155,10 @@ fn test_open_missing_file_returns_error() {
         std::process::id()
     ));
     let _ = std::fs::remove_file(&path);
-    assert!(OpeningBook::<7, 6>::open(&path).is_err());
+    assert!(matches!(
+        OpeningBook::<7, 6>::open(&path),
+        Err(BookError::Io(_))
+    ));
 }
 
 #[test]

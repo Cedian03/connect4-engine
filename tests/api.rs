@@ -1,6 +1,4 @@
-use connect4_engine::{
-    AsBitBoard, BitMask, BitMaskOps, Board, BookError, DefaultBoard, Error, Solver,
-};
+use connect4_engine::{AsBitBoard, BitMask, BitMaskOps, Board, DefaultBoard, Disk, Error, Solver};
 
 fn generic_board_size<const W: usize, const H: usize>(board: &Board<W, H>) -> (usize, usize)
 where
@@ -28,9 +26,16 @@ fn test_generic_board_bounds_are_nameable() {
 }
 
 #[test]
-fn test_book_error_is_exported() {
-    let error: Error = BookError::InvalidHeader.into();
-    assert!(matches!(error, Error::Book(BookError::InvalidHeader)));
+fn test_solver_rejects_won_board() {
+    let mut board = DefaultBoard::new();
+    board.try_play_string("dadadad").unwrap();
+    assert_eq!(board.winner(), Some(Disk::X));
+
+    let mut solver = Solver::new();
+    assert_eq!(solver.evaluate(&board), Err(Error::PositionAlreadyWon));
+    assert_eq!(solver.evaluate_weak(&board), Err(Error::PositionAlreadyWon));
+    assert_eq!(solver.analyze(&board), Err(Error::PositionAlreadyWon));
+    assert_eq!(solver.analyze_weak(&board), Err(Error::PositionAlreadyWon));
 }
 
 #[test]
@@ -41,12 +46,12 @@ fn test_reset_searched_resets_counter() {
         .unwrap();
 
     let mut solver = Solver::new();
-    assert_eq!(solver.evaluate(&board), -1);
+    assert_eq!(solver.evaluate(&board), Ok(-1));
     assert!(solver.searched() > 0);
 
     solver.reset_searched();
     assert_eq!(solver.searched(), 0);
-    assert_eq!(solver.evaluate(&board), -1);
+    assert_eq!(solver.evaluate(&board), Ok(-1));
     assert!(solver.searched() > 0);
 }
 

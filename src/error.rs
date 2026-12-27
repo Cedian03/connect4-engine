@@ -1,10 +1,11 @@
-use crate::solver::BookError;
-
-/// Result type returned by this crate's operations.
+/// Result type returned by board and solver operations.
 pub type Result<T> = core::result::Result<T, Error>;
 
-/// Errors returned by board, solver, and opening book operations.
-#[derive(thiserror::Error, Debug)]
+/// Errors returned by board and solver operations.
+///
+/// Opening-book loading returns [`BookError`](crate::BookError) instead.
+#[non_exhaustive]
+#[derive(thiserror::Error, Debug, Clone, PartialEq, Eq)]
 pub enum Error {
     /// A column character is not valid for this board.
     #[error("invalid column `{0}`")]
@@ -15,10 +16,10 @@ pub enum Error {
     /// A column is already full.
     #[error("column `{0}` is full")]
     ColumnIsFull(usize),
-    /// The game already has a winner.
+    /// The game already has a winner or the board is full.
     #[error("game is already over")]
     GameOver,
-    /// An opening book error.
-    #[error(transparent)]
-    Book(#[from] BookError),
+    /// The position already contains a winning alignment and cannot be solved.
+    #[error("position already has a winner")]
+    PositionAlreadyWon,
 }

@@ -32,14 +32,14 @@ where
 
     /// Plays a disk in `col` and returns `(row, did_win)`.
     ///
-    /// Returns an error for an out-of-bounds column, a full column, or a game
-    /// that is already over.
+    /// Returns an error for an out-of-bounds column, a game that is already
+    /// won or full, or a full column.
     pub fn play(&mut self, col: usize) -> Result<(usize, bool)> {
         if col >= W {
             return Err(Error::ColumnOutOfBounds(col));
         }
 
-        if self.winner().is_some() {
+        if self.game_over() {
             return Err(Error::GameOver);
         }
 

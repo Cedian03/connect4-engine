@@ -17,7 +17,7 @@ fn run_test_case(name: &str) {
         let mut board = Board::new();
         board.try_play_string(&case.opening_sequence).unwrap();
 
-        let result = solver.evaluate(&board);
+        let result = solver.evaluate(&board).unwrap();
 
         assert_eq!(result, case.expected_evaluation);
     }
@@ -31,10 +31,10 @@ fn test_analyze_scores_winning_move() {
     let winning_score = ((board.width() * board.height()) as i32 + 1 - board.half_turn()) / 2;
 
     let mut solver = Solver::new();
-    assert_eq!(solver.analyze(&board)[3], Some(winning_score));
+    assert_eq!(solver.analyze(&board).unwrap()[3], Some(winning_score));
 
     solver.clear();
-    assert_eq!(solver.analyze_weak(&board)[3], Some(winning_score));
+    assert_eq!(solver.analyze_weak(&board).unwrap()[3], Some(winning_score));
 }
 
 #[test]

@@ -1,4 +1,4 @@
-use connect4_engine::{Board, Disk, Solver};
+use connect4_engine::{Board, Disk, Error, Solver};
 
 #[test]
 fn test_4x4_full_board_draw() {
@@ -9,9 +9,10 @@ fn test_4x4_full_board_draw() {
     assert!(board.is_full());
     assert!(board.game_over());
     assert_eq!(board.winner(), None);
+    assert_eq!(board.play(0), Err(Error::GameOver));
 
     let mut solver = Solver::<4, 4>::new();
-    assert_eq!(solver.evaluate(&board), 0);
+    assert_eq!(solver.evaluate(&board), Ok(0));
 }
 
 #[test]
@@ -23,8 +24,8 @@ fn test_4x4_winning_move_evaluation() {
     assert_eq!(board.disk_to_play(), Disk::X);
 
     let mut solver = Solver::<4, 4>::new();
-    assert_eq!(solver.evaluate(&board), 5);
-    assert_eq!(solver.analyze(&board)[0], Some(5));
+    assert_eq!(solver.evaluate(&board), Ok(5));
+    assert_eq!(solver.analyze(&board).unwrap()[0], Some(5));
 }
 
 #[test]

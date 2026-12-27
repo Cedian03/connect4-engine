@@ -30,7 +30,13 @@ fn main() {
     println!("{}", board);
 
     let start = Instant::now();
-    let evaluation = solver.evaluate(&board);
+    let evaluation = match solver.evaluate(&board) {
+        Ok(evaluation) => evaluation,
+        Err(error) => {
+            eprintln!("Cannot evaluate position: {error}");
+            return;
+        }
+    };
     let duration = start.elapsed();
 
     print!(

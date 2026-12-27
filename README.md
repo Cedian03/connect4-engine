@@ -13,7 +13,7 @@ let mut board = DefaultBoard::new();
 board.try_play_string("d").unwrap();
 
 let mut solver = Solver::new();
-let score = solver.evaluate(&board);
+let score = solver.evaluate(&board).unwrap();
 ```
 
 Examples:

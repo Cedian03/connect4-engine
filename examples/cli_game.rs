@@ -112,6 +112,7 @@ fn human(board: &DefaultBoard) -> usize {
 fn engine(solver: &mut Solver<7, 6>, board: &DefaultBoard) -> usize {
     solver
         .analyze(board)
+        .expect("engine could not evaluate the board")
         .into_iter()
         .enumerate()
         .filter_map(|(c, x)| x.map(|s| (c, s)))

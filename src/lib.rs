@@ -4,6 +4,9 @@
 //! Positions are represented by [`Board`], with [`DefaultBoard`] as the
 //! standard 7x6 board. Solver scores are from the side-to-move perspective:
 //! positive for wins, zero for draws, and negative for losses.
+//!
+//! Board and solver operations return [`Result`]. Opening-book loading returns
+//! [`BookError`] instead.
 
 #![warn(missing_docs)]
 
@@ -16,7 +19,7 @@ mod util;
 pub use board::magic::{AsBitBoard, BitMask, BitMaskOps};
 pub use board::{Board, Disk};
 pub use error::{Error, Result};
-pub use solver::{BookError, OpeningBook, Solver};
+pub use solver::{BookError, BookFormatError, OpeningBook, Solver};
 pub use util::{char_to_col, col_to_char};
 
 /// Convenience alias for the standard 7x6 board.
