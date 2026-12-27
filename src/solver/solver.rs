@@ -207,7 +207,6 @@ where
         let has_table = half_turn < Self::MAX_DEPTH - 2;
         if has_table {
             debug_assert_eq!(self.table.index(key, ply), table_index);
-            self.table.prefetch_index(ply, table_index);
         }
 
         let possible = board.possible_non_losing_moves();
