@@ -16,7 +16,7 @@ pub struct Solver<const W: usize = 7, const H: usize = 6> {
 
 impl<const W: usize, const H: usize> fmt::Debug for Solver<W, H>
 where
-    Board<W, H>: AsBitBoard,
+    Board<W, H>: BoardShape,
 {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Solver")
@@ -64,7 +64,7 @@ impl<const W: usize, const H: usize> Solver<W, H> {
 
 impl<const W: usize, const H: usize> Solver<W, H>
 where
-    Board<W, H>: AsBitBoard,
+    Board<W, H>: BoardShape,
 {
     /// Scores every playable column from the side-to-move's perspective.
     ///
@@ -410,7 +410,7 @@ impl<const W: usize, const H: usize> Default for Solver<W, H> {
 #[derive(Debug, Copy, Clone)]
 struct MoveSorter<const W: usize, const H: usize>
 where
-    Board<W, H>: AsBitBoard,
+    Board<W, H>: BoardShape,
 {
     entries: [Entry<W, H>; W],
     len: usize,
@@ -418,7 +418,7 @@ where
 
 impl<const W: usize, const H: usize> Default for MoveSorter<W, H>
 where
-    Board<W, H>: AsBitBoard,
+    Board<W, H>: BoardShape,
 {
     fn default() -> Self {
         Self {
@@ -431,7 +431,7 @@ where
 #[derive(Debug, Copy, Clone)]
 struct Node<const W: usize, const H: usize>
 where
-    Board<W, H>: AsBitBoard,
+    Board<W, H>: BoardShape,
 {
     key: BitMask<W, H>,
     ply: usize,
@@ -441,7 +441,7 @@ where
 #[derive(Debug, Copy, Clone)]
 struct Child<const W: usize, const H: usize>
 where
-    Board<W, H>: AsBitBoard,
+    Board<W, H>: BoardShape,
 {
     mask: BitMask<W, H>,
     key: BitMask<W, H>,
@@ -450,7 +450,7 @@ where
 
 impl<const W: usize, const H: usize> Default for Child<W, H>
 where
-    Board<W, H>: AsBitBoard,
+    Board<W, H>: BoardShape,
 {
     fn default() -> Self {
         Self {
@@ -464,7 +464,7 @@ where
 #[derive(Debug, Copy, Clone)]
 struct Entry<const W: usize, const H: usize>
 where
-    Board<W, H>: AsBitBoard,
+    Board<W, H>: BoardShape,
 {
     child: Child<W, H>,
     rank: u8,
@@ -473,7 +473,7 @@ where
 
 impl<const W: usize, const H: usize> Default for Entry<W, H>
 where
-    Board<W, H>: AsBitBoard,
+    Board<W, H>: BoardShape,
 {
     fn default() -> Self {
         Self {
@@ -486,7 +486,7 @@ where
 
 impl<const W: usize, const H: usize> MoveSorter<W, H>
 where
-    Board<W, H>: AsBitBoard,
+    Board<W, H>: BoardShape,
 {
     #[inline(always)]
     fn center_rank(col: usize) -> u8 {
@@ -521,7 +521,7 @@ where
 
 impl<const W: usize, const H: usize> Iterator for MoveSorter<W, H>
 where
-    Board<W, H>: AsBitBoard,
+    Board<W, H>: BoardShape,
 {
     type Item = Child<W, H>;
 

@@ -10,14 +10,14 @@ use super::{magic::*, BitBoard, Disk};
 #[derive(Debug, Copy, Clone, Default, PartialEq, Eq)]
 pub struct Board<const W: usize = 7, const H: usize = 6>
 where
-    Board<W, H>: AsBitBoard,
+    Board<W, H>: BoardShape,
 {
     position: BitBoard<W, H>,
 }
 
 impl<const W: usize, const H: usize> Board<W, H>
 where
-    Board<W, H>: AsBitBoard,
+    Board<W, H>: BoardShape,
 {
     /// Creates an empty board.
     pub const fn new() -> Self {
@@ -186,7 +186,7 @@ where
 
 impl<const W: usize, const H: usize> fmt::Display for Board<W, H>
 where
-    Board<W, H>: AsBitBoard,
+    Board<W, H>: BoardShape,
 {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         for row in (0..self.height()).rev() {

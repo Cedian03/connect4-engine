@@ -5,7 +5,7 @@ use super::{magic::*, Board};
 #[derive(Debug, Copy, Clone, Default, PartialEq, Eq)]
 pub struct BitBoard<const W: usize = 7, const H: usize = 6>
 where
-    Board<W, H>: AsBitBoard,
+    Board<W, H>: BoardShape,
 {
     curr: BitMask<W, H>,
     mask: BitMask<W, H>,
@@ -13,7 +13,7 @@ where
 
 impl<const W: usize, const H: usize> BitBoard<W, H>
 where
-    Board<W, H>: AsBitBoard,
+    Board<W, H>: BoardShape,
 {
     pub(crate) const fn new() -> Self {
         Self {

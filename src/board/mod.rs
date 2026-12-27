@@ -1,4 +1,4 @@
-pub mod magic;
+pub(crate) mod magic;
 
 mod bit_board;
 #[allow(clippy::module_inception)]

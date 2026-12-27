@@ -4,14 +4,22 @@ use num_traits::{AsPrimitive, ConstZero, NumAssign, PrimInt};
 
 use crate::{key::TableKey, Board};
 
-/// Integer bitmask type used by a `W`x`H` board.
-pub type BitMask<const W: usize, const H: usize> = <Board<W, H> as AsBitBoard>::BitMask;
-
-/// Maps a board size to the smallest primitive integer that fits its bitboard.
-pub trait AsBitBoard {
-    /// Primitive integer type used for the board's bitmasks.
-    type BitMask: BitMaskOps;
+mod sealed {
+    pub trait Storage {
+        type BitMask: super::BitMaskOps;
+    }
 }
+
+pub(crate) use sealed::Storage;
+
+/// Marker trait for board dimensions supported by the bitboard implementation.
+///
+/// Supported boards satisfy `H >= 4` and `W * (H + 1) <= 128`. This trait is
+/// sealed and cannot be implemented outside this crate.
+pub trait BoardShape: sealed::Storage {}
+
+/// Integer bitmask type used by a `W`x`H` board.
+pub(crate) type BitMask<const W: usize, const H: usize> = <Board<W, H> as Storage>::BitMask;
 
 /// Primitive integer operations required by the bitboard implementation.
 pub trait BitMaskOps:

@@ -1,15 +1,15 @@
-use connect4_engine::{AsBitBoard, BitMask, BitMaskOps, Board, DefaultBoard, Disk, Error, Solver};
+use connect4_engine::{Board, BoardShape, DefaultBoard, Disk, Error, Solver};
 
 fn generic_board_size<const W: usize, const H: usize>(board: &Board<W, H>) -> (usize, usize)
 where
-    Board<W, H>: AsBitBoard,
+    Board<W, H>: BoardShape,
 {
     (board.width(), board.height())
 }
 
 fn generic_solver<const W: usize, const H: usize>() -> Solver<W, H>
 where
-    Board<W, H>: AsBitBoard,
+    Board<W, H>: BoardShape,
 {
     Solver::new()
 }
@@ -18,9 +18,6 @@ where
 fn test_generic_board_bounds_are_nameable() {
     let board = DefaultBoard::new();
     assert_eq!(generic_board_size(&board), (7, 6));
-
-    let mask: BitMask<7, 6> = 1u8.into();
-    assert!(mask.is_not_zero());
 
     let _solver: Solver<7, 6> = generic_solver();
 }

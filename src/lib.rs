@@ -16,7 +16,7 @@ mod key;
 mod solver;
 mod util;
 
-pub use board::magic::{AsBitBoard, BitMask, BitMaskOps};
+pub use board::magic::BoardShape;
 pub use board::{Board, Disk};
 pub use error::{Error, Result};
 pub use solver::{BookError, BookFormatError, OpeningBook, Solver};

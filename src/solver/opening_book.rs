@@ -25,7 +25,7 @@ impl<const W: usize, const H: usize> fmt::Debug for OpeningBook<W, H> {
 
 impl<const W: usize, const H: usize> OpeningBook<W, H>
 where
-    Board<W, H>: AsBitBoard,
+    Board<W, H>: BoardShape,
 {
     /// Loads and validates an opening book file from `path`.
     pub fn open<P: AsRef<Path>>(path: P) -> Result<Self, BookError> {
