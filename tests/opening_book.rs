@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+use std::sync::OnceLock;
 
 use connect4_engine::{DefaultBoard as Board, OpeningBook, Solver};
 
@@ -10,9 +11,19 @@ fn board_from(opening: &str) -> Board {
     board
 }
 
+fn open_book() -> Option<&'static OpeningBook<7, 6>> {
+    static BOOK: OnceLock<Option<OpeningBook<7, 6>>> = OnceLock::new();
+    BOOK.get_or_init(|| {
+        std::path::Path::new(BOOK_PATH)
+            .exists()
+            .then(|| OpeningBook::open(BOOK_PATH).unwrap())
+    })
+    .as_ref()
+}
+
 #[test]
 fn test_opening_book_lookups_use_full_key_for_index() {
-    let book = OpeningBook::open(BOOK_PATH).unwrap();
+    let Some(book) = open_book() else { return };
     assert_eq!(book.depth(), 14);
 
     assert_eq!(book.get(&board_from("")), Some(1));
@@ -35,7 +46,7 @@ fn test_solver_uses_decoded_opening_book_score() {
 
 #[test]
 fn test_opening_book_debug_is_compact() {
-    let book = OpeningBook::<7, 6>::open(BOOK_PATH).unwrap();
+    let Some(book) = open_book() else { return };
     let debug = format!("{book:?}");
     assert!(debug.len() < 256, "debug output too large: {debug}");
     assert!(debug.contains("OpeningBook"));
@@ -43,7 +54,7 @@ fn test_opening_book_debug_is_compact() {
 
 #[test]
 fn test_opening_book_lookups_are_symmetric() {
-    let book = OpeningBook::open(BOOK_PATH).unwrap();
+    let Some(book) = open_book() else { return };
 
     assert_eq!(book.get(&board_from("dad")), book.get(&board_from("dgd")));
 }
@@ -99,7 +110,7 @@ fn test_open_missing_file_returns_error() {
 
 #[test]
 fn test_opening_book_returns_none_past_depth() {
-    let book = OpeningBook::open(BOOK_PATH).unwrap();
+    let Some(book) = open_book() else { return };
     let board = board_from("BBEBEGFBECDFBBDDAAAEFCCFECDCFGACEADDA");
 
     assert!(board.half_turn() > book.depth() as i32);

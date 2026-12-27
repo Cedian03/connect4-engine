@@ -7,9 +7,19 @@ Rust port of Pascal Pons' Connect 4 solver (AGPL-3.0-or-later, see `LICENSE`). L
 - Format: `cargo fmt --check`
 - Lint: `cargo clippy --workspace --all-targets --release -- -D warnings`
 - Test: `cargo test --release` (medium/hard Pons suites are `#[ignore]`)
-- Bench: `cargo run --package bench --release [-- --book]`
+- Bench: `cargo run --package bench --release [-- --book --suite NAME --limit N --repeat N --tsv]`
+- Compare: `uv run scripts/bench_compare.py base=PATH cand=PATH`
 
 CI runs format, lint, and tests (`.github/workflows/ci.yml`).
+
+## Benchmarking
+
+- Build `bench`, then copy the binary out of `target/` before you change the code. The copies are what you compare.
+- Use `scripts/bench_compare.py`. Do not write a new runner. If it lacks a feature, add the feature.
+- Measure one at a time. The script holds a machine-wide lock; do not time binaries outside it.
+- The lock does not stop builds or tests. They also add noise, so avoid them on this machine while a measurement runs.
+- A time difference inside the A/A noise is "no result". Do not report it as a gain or a loss.
+- Report node counts and time separately.
 
 ## Repo-specific rules
 
