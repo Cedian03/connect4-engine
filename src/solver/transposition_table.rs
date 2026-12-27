@@ -31,10 +31,12 @@ impl<const W: usize, const H: usize, K: PartialKey> fmt::Debug for Transposition
 }
 
 impl<const W: usize, const H: usize, K: PartialKey> TranspositionTable<W, H, K> {
+    #[inline(always)]
     pub fn new(log_size: usize) -> Self {
         Self::with_size(table_size(log_size))
     }
 
+    #[inline(always)]
     pub fn with_size(size: usize) -> Self {
         Self {
             entries: vec![Entry::default(); size],
@@ -59,16 +61,17 @@ impl<const W: usize, const H: usize, K: PartialKey> TranspositionTable<W, H, K> 
         }
     }
 
+    #[inline(always)]
     pub fn clear(&mut self) {
         self.entries.fill(Entry::default());
     }
 
-    #[inline]
+    #[inline(always)]
     pub fn get<T: TableKey>(&self, key: T) -> Option<i32> {
         self.get_index(key, key.index(self.size))
     }
 
-    #[inline]
+    #[inline(always)]
     pub fn get_index<T: TableKey>(&self, key: T, i: usize) -> Option<i32> {
         let partial_key = K::from_partial(key.partial(self.partial_key_mask));
         let entry = &self.entries[i];
@@ -79,7 +82,7 @@ impl<const W: usize, const H: usize, K: PartialKey> TranspositionTable<W, H, K> 
             .filter(|&v| v != 0)
     }
 
-    #[inline]
+    #[inline(always)]
     pub fn put_index<T: TableKey>(&mut self, key: T, i: usize, val: i8) {
         let partial_key = K::from_partial(key.partial(self.partial_key_mask));
         let entry = &mut self.entries[i];
@@ -87,12 +90,12 @@ impl<const W: usize, const H: usize, K: PartialKey> TranspositionTable<W, H, K> 
         entry.val = val;
     }
 
-    #[inline]
+    #[inline(always)]
     pub fn index<T: TableKey>(&self, key: T) -> usize {
         key.index(self.size)
     }
 
-    #[inline]
+    #[inline(always)]
     pub fn prefetch_index(&self, i: usize) {
         prefetch_read(self.entries.as_ptr().wrapping_add(i));
     }
@@ -138,7 +141,7 @@ impl<const W: usize, const H: usize> PlyTable<W, H> {
         }
     }
 
-    #[inline]
+    #[inline(always)]
     fn table(&self, ply: usize) -> &TranspositionTable<W, H, u64> {
         if self.partitioned {
             &self.tables[ply]
@@ -147,7 +150,7 @@ impl<const W: usize, const H: usize> PlyTable<W, H> {
         }
     }
 
-    #[inline]
+    #[inline(always)]
     fn table_mut(&mut self, ply: usize) -> &mut TranspositionTable<W, H, u64> {
         if self.partitioned {
             &mut self.tables[ply]
@@ -162,22 +165,22 @@ impl<const W: usize, const H: usize> PlyTable<W, H> {
         }
     }
 
-    #[inline]
+    #[inline(always)]
     pub fn index<T: TableKey>(&self, key: T, ply: usize) -> usize {
         self.table(ply).index(key)
     }
 
-    #[inline]
+    #[inline(always)]
     pub fn get_index<T: TableKey>(&self, key: T, ply: usize, i: usize) -> Option<i32> {
         self.table(ply).get_index(key, i)
     }
 
-    #[inline]
+    #[inline(always)]
     pub fn put_index<T: TableKey>(&mut self, key: T, ply: usize, i: usize, val: i8) {
         self.table_mut(ply).put_index(key, i, val);
     }
 
-    #[inline]
+    #[inline(always)]
     pub fn prefetch_index(&self, ply: usize, i: usize) {
         self.table(ply).prefetch_index(i);
     }

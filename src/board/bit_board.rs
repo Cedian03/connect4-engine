@@ -22,14 +22,17 @@ where
         }
     }
 
+    #[inline(always)]
     pub(crate) fn curr(&self) -> BitMask<W, H> {
         self.curr
     }
 
+    #[inline(always)]
     pub(crate) fn mask(&self) -> BitMask<W, H> {
         self.mask
     }
 
+    #[inline(always)]
     pub(crate) fn half_turn(&self) -> i32 {
         self.mask.count_ones() as i32
     }
@@ -47,11 +50,13 @@ where
         self.play_mask(self.possible_mask_column(col))
     }
 
+    #[inline(always)]
     pub(crate) fn play_mask(&mut self, mask: BitMask<W, H>) {
         self.curr ^= self.mask;
         self.mask |= mask;
     }
 
+    #[inline(always)]
     pub(crate) fn possible_non_losing_moves(&self) -> BitMask<W, H> {
         let mut possible_mask = self.possible_mask();
         let opponent_win = self.opponent_winning_cells();
@@ -68,6 +73,7 @@ where
         possible_mask & !(opponent_win >> 1)
     }
 
+    #[inline(always)]
     pub(crate) fn can_play_column(&self, col: usize) -> bool {
         col < W && self.possible_mask_column(col).is_not_zero()
     }
@@ -77,32 +83,39 @@ where
         (self.possible_mask_column(col).trailing_zeros() % (H as u32 + 1)) as usize
     }
 
+    #[inline(always)]
     fn possible_mask_column(&self, col: usize) -> BitMask<W, H> {
         Self::debug_assert_column_bound(col);
         self.possible_mask() & Self::column_mask(col)
     }
 
+    #[inline(always)]
     fn possible_mask(&self) -> BitMask<W, H> {
         (self.mask + Self::bottom_mask()) & Self::board_mask()
     }
 
+    #[inline(always)]
     pub(crate) fn can_win_next(&self) -> bool {
         (self.winning_cells() & self.possible_mask()).is_not_zero()
     }
 
+    #[inline(always)]
     pub(crate) fn is_winning_column(&self, col: usize) -> bool {
         Self::debug_assert_column_bound(col);
         (self.winning_cells() & self.possible_mask() & Self::column_mask(col)).is_not_zero()
     }
 
+    #[inline(always)]
     fn winning_cells(&self) -> BitMask<W, H> {
         Self::compute_winning_cells(self.curr, self.mask)
     }
 
+    #[inline(always)]
     fn opponent_winning_cells(&self) -> BitMask<W, H> {
         Self::compute_winning_cells(self.curr ^ self.mask, self.mask)
     }
 
+    #[inline(always)]
     fn shl(mask: BitMask<W, H>, shift: usize) -> BitMask<W, H> {
         if shift >= size_of::<BitMask<W, H>>() * 8 {
             <BitMask<W, H>>::from(0)
@@ -111,6 +124,7 @@ where
         }
     }
 
+    #[inline(always)]
     fn shr(mask: BitMask<W, H>, shift: usize) -> BitMask<W, H> {
         if shift >= size_of::<BitMask<W, H>>() * 8 {
             <BitMask<W, H>>::from(0)
@@ -135,6 +149,7 @@ where
         Self::has_stones_alignment(self.curr ^ self.mask)
     }
 
+    #[inline(always)]
     pub(crate) fn current_aligned(&self) -> bool {
         Self::has_stones_alignment(self.curr)
     }
@@ -143,6 +158,7 @@ where
         self.opponent_aligned() || self.current_aligned()
     }
 
+    #[inline(always)]
     pub(crate) fn compute_winning_cells(
         board: BitMask<W, H>,
         mask: BitMask<W, H>,
@@ -173,10 +189,12 @@ where
         r & (Self::board_mask() ^ mask)
     }
 
+    #[inline(always)]
     pub(crate) fn key(&self) -> BitMask<W, H> {
         self.curr + self.mask
     }
 
+    #[inline(always)]
     pub(crate) fn key_3(&self) -> Option<u128> {
         let mut key_forward = 0u128;
         for col in 0..W {
@@ -216,6 +234,7 @@ where
         <BitMask<W, H>>::from(1) << (col * (H + 1) + row)
     }
 
+    #[inline(always)]
     pub(crate) fn column_mask(col: usize) -> BitMask<W, H> {
         Self::debug_assert_column_bound(col);
         ((<BitMask<W, H>>::from(1) << H) - <BitMask<W, H>>::from(1)) << (col * (H + 1))

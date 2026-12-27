@@ -271,16 +271,14 @@ where
         }
         let mut moves = MoveSorter::default();
         for col in Self::COLUMN_ORDER.into_iter().rev() {
-            let (mask, child_key, child_index) = child_entries[col];
+            let (mask, _, _) = child_entries[col];
             if mask.is_not_zero() {
-                moves.add(mask, Self::heuristic(board, mask), child_key, child_index);
+                moves.add(col as u8, Self::heuristic(board, mask));
             }
         }
 
         for entry in moves {
-            let next = entry.mask;
-            let next_key = entry.key;
-            let next_index = entry.index;
+            let (next, next_key, next_index) = child_entries[entry.col as usize];
             let mut new_board = *board;
             new_board.play_mask(next);
             let score = -self.negamax(&new_board, next_key, next_index, -beta, -alpha);
@@ -305,6 +303,7 @@ where
         alpha
     }
 
+    #[inline]
     fn child_key_index(
         &self,
         board: &BitBoard<W, H>,
@@ -325,6 +324,7 @@ where
         (key, index)
     }
 
+    #[inline(always)]
     fn heuristic(position: &BitBoard<W, H>, mask: BitMask<W, H>) -> u32 {
         BitBoard::<W, H>::compute_winning_cells(position.curr() | mask, position.mask())
             .count_ones()
@@ -346,7 +346,7 @@ struct MoveSorter<const W: usize, const H: usize>
 where
     Board<W, H>: AsBitBoard,
 {
-    entries: [Entry<W, H>; W],
+    entries: [Entry; W],
     len: usize,
 }
 
@@ -363,13 +363,8 @@ where
 }
 
 #[derive(Debug, Copy, Clone, Default)]
-struct Entry<const W: usize, const H: usize>
-where
-    Board<W, H>: AsBitBoard,
-{
-    mask: BitMask<W, H>,
-    key: BitMask<W, H>,
-    index: usize,
+struct Entry {
+    col: u8,
     score: u32,
 }
 
@@ -377,18 +372,14 @@ impl<const W: usize, const H: usize> MoveSorter<W, H>
 where
     Board<W, H>: AsBitBoard,
 {
-    fn add(&mut self, mask: BitMask<W, H>, score: u32, key: BitMask<W, H>, index: usize) {
+    #[inline(always)]
+    fn add(&mut self, col: u8, score: u32) {
         let mut pos = self.len;
         while pos != 0 && self.entries[pos - 1].score > score {
-            self.entries.swap(pos, pos - 1);
+            self.entries[pos] = self.entries[pos - 1];
             pos -= 1;
         }
-        self.entries[pos] = Entry {
-            mask,
-            key,
-            index,
-            score,
-        };
+        self.entries[pos] = Entry { col, score };
         self.len += 1;
     }
 }
@@ -397,12 +388,15 @@ impl<const W: usize, const H: usize> Iterator for MoveSorter<W, H>
 where
     Board<W, H>: AsBitBoard,
 {
-    type Item = Entry<W, H>;
+    type Item = Entry;
 
+    #[inline(always)]
     fn next(&mut self) -> Option<Self::Item> {
-        (self.len > 0).then(|| {
+        if self.len == 0 {
+            None
+        } else {
             self.len -= 1;
-            self.entries[self.len]
-        })
+            Some(self.entries[self.len])
+        }
     }
 }
