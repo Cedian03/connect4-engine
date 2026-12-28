@@ -27,6 +27,8 @@ CI runs format, lint, and tests (`.github/workflows/ci.yml`).
 - Solver methods require a board with no existing alignment. `Board::play` rejects out-of-bounds, full, and game-over positions; sequence methods are transactional.
 - Public items need docs (`#![warn(missing_docs)]`).
 - Test suites live in `data/tests/`. `data/opening.book` (~33 MB) is needed for book tests; do not include it in a published crate package.
-- Opening book loading validates depth, file size, `u128` key range, and CRT range. `key_3` uses checked arithmetic.
-- 7x6 transposition-table keys are CRT-safe; larger boards can exceed the current `u32` partial-key range (documented limitation).
+- Opening book loading validates depth, file size, `u128` key range, and CRT range. Validated book keys fit in `u64`; the generic checked base-3 helper (`key_3<T>`) keeps checked arithmetic for any target width used by book lookups or tests.
+- Solver transposition-table entries store the full board key sized to the board bitmask: the smallest primitive up to `u64` for boards up to 64 key bits, and `u128` for wider boards. Do not truncate wide keys.
+- `PlyTable::new(log_size)` sizes each ply partition from `log_size`; the total is about `(W * H - 2) * 2^log_size` entries.
+- Solver tables live in `src/solver/ply_table.rs`; shared entry and prime-size helpers live in `src/solver/table.rs`; the book table lives in `src/solver/opening_book.rs`.
 - Keep AGPL attribution and license metadata when editing README or Cargo metadata.

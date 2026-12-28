@@ -189,42 +189,60 @@ where
         r & (Self::board_mask() ^ mask)
     }
 
+    /// Full position key for the transposition table.
+    ///
+    /// `curr + mask` encodes both players' stones and uses the board's full
+    /// bitmask width, so wide boards are not truncated.
     #[inline(always)]
     pub(crate) fn key(&self) -> BitMask<W, H> {
         self.curr + self.mask
     }
 
+    /// Symmetric base-3 key, or `None` if it does not fit in `T`.
+    ///
+    /// Both column orders are tried and the smaller key is kept, so mirrored
+    /// positions share a key. Overflow returns `None` instead of wrapping.
     #[inline(always)]
-    pub(crate) fn key_3(&self) -> Option<u128> {
-        let mut key_forward = 0u128;
+    pub(crate) fn key_3<T>(&self) -> Option<T>
+    where
+        T: PrimInt + From<u8>,
+    {
+        let three = <T as From<u8>>::from(3u8);
+        let mut key_forward = T::zero();
         for col in 0..W {
-            self.partial_key_3(&mut key_forward, col)?;
+            self.append_column_key_3(&mut key_forward, col, three)?;
         }
 
-        let mut key_reverse = 0u128;
+        let mut key_reverse = T::zero();
         for col in (0..W).rev() {
-            self.partial_key_3(&mut key_reverse, col)?;
+            self.append_column_key_3(&mut key_reverse, col, three)?;
         }
 
-        Some(key_forward.min(key_reverse) / 3)
+        Some(key_forward.min(key_reverse) / three)
     }
 
-    fn partial_key_3(&self, key: &mut u128, col: usize) -> Option<()> {
+    // Append one column as base-3 digits plus a separator digit.
+    #[inline(always)]
+    fn append_column_key_3<T>(&self, key: &mut T, col: usize, three: T) -> Option<()>
+    where
+        T: PrimInt + From<u8>,
+    {
         let mut board = Self::column_mask(col) & Self::bottom_mask();
 
         while (board & self.mask).is_not_zero() {
-            *key = key.checked_mul(3)?;
+            *key = key.checked_mul(&three)?;
 
-            if (board & self.curr).is_not_zero() {
-                *key = key.checked_add(1)?;
+            let digit = if (board & self.curr).is_not_zero() {
+                1u8
             } else {
-                *key = key.checked_add(2)?;
-            }
+                2u8
+            };
+            *key = key.checked_add(&<T as From<u8>>::from(digit))?;
 
             board <<= 1;
         }
 
-        *key = key.checked_mul(3)?;
+        *key = key.checked_mul(&three)?;
         Some(())
     }
 
@@ -300,7 +318,7 @@ mod tests {
             board.play_column(col);
         }
 
-        let key = board.key_3().unwrap();
+        let key = board.key_3::<u128>().unwrap();
         assert!(key > u16::MAX as u128);
     }
 
@@ -312,6 +330,29 @@ mod tests {
             mask,
         };
 
-        assert_eq!(board.key_3(), None);
+        assert_eq!(board.key_3::<u128>(), None);
+    }
+
+    #[test]
+    fn test_key_3_narrow_matches_wide_within_book_depth() {
+        let mut board = BitBoard::<7, 6>::default();
+        for col in [3, 3, 3, 3, 3, 3, 2, 2, 2, 2, 2, 2, 4, 4] {
+            board.play_column(col);
+        }
+
+        let wide = board.key_3::<u128>().unwrap();
+        assert_eq!(board.key_3::<u64>(), Some(wide as u64));
+    }
+
+    #[test]
+    fn test_full_standard_board_key_3_exceeds_u64() {
+        let board = BitBoard::<7, 6> {
+            curr: 0u64,
+            mask: BitBoard::<7, 6>::board_mask(),
+        };
+
+        let key = board.key_3::<u128>().unwrap();
+        assert!(key > u64::MAX as u128);
+        assert_eq!(board.key_3::<u64>(), None);
     }
 }

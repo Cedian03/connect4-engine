@@ -2,13 +2,16 @@ use std::fmt;
 
 use num_traits::{PrimInt, Zero};
 
-use super::{transposition_table::PlyTable, OpeningBook};
+use super::{ply_table::PlyTable, OpeningBook};
 use crate::board::{magic::*, BitBoard, Board};
 use crate::{Error, Result};
 
 /// Connect 4 solver for `W`x`H` boards using negamax, alpha-beta pruning, and
 /// a transposition table.
-pub struct Solver<const W: usize = 7, const H: usize = 6> {
+pub struct Solver<const W: usize = 7, const H: usize = 6>
+where
+    Board<W, H>: BoardShape,
+{
     table: PlyTable<W, H>,
     book: Option<OpeningBook<W, H>>,
     searched: u64,
@@ -27,8 +30,12 @@ where
     }
 }
 
-impl<const W: usize, const H: usize> Solver<W, H> {
-    const TABLE_LOG_SIZE: usize = 24;
+impl<const W: usize, const H: usize> Solver<W, H>
+where
+    Board<W, H>: BoardShape,
+{
+    // Log2 size of each ply partition; total capacity scales with board area.
+    const PLY_TABLE_LOG_SIZE: usize = 14;
 
     const MAX_DEPTH: i32 = (W * H) as i32;
     pub(crate) const MIN_SCORE: i32 = -Self::MAX_DEPTH / 2 + 3;
@@ -160,7 +167,7 @@ where
         let key = board.key();
         let half_turn = board.half_turn();
         let table_index = if half_turn < Self::MAX_DEPTH - 2 {
-            self.table.index(key, half_turn as usize)
+            self.table.index(key)
         } else {
             0
         };
@@ -201,7 +208,7 @@ where
         let ply = half_turn as usize;
         let has_table = half_turn < Self::MAX_DEPTH - 2;
         if has_table {
-            debug_assert_eq!(self.table.index(key, ply), table_index);
+            debug_assert_eq!(self.table.index(key), table_index);
         }
 
         let possible = board.possible_non_losing_moves();
@@ -381,7 +388,7 @@ where
         let key = child.key();
         let index = if child_half_turn < Self::MAX_DEPTH - 2 {
             let child_ply = child_half_turn as usize;
-            let index = self.table.index(key, child_ply);
+            let index = self.table.index(key);
             self.table.prefetch_index(child_ply, index);
             index
         } else {
@@ -397,10 +404,13 @@ where
     }
 }
 
-impl<const W: usize, const H: usize> Default for Solver<W, H> {
+impl<const W: usize, const H: usize> Default for Solver<W, H>
+where
+    Board<W, H>: BoardShape,
+{
     fn default() -> Self {
         Self {
-            table: PlyTable::new(Self::TABLE_LOG_SIZE),
+            table: PlyTable::new(Self::PLY_TABLE_LOG_SIZE),
             book: None,
             searched: 0,
         }

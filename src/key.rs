@@ -1,17 +1,20 @@
+/// Primitive integer used as a position key.
+///
+/// `index` maps a full key to a slot in a table of odd-prime `size`. The
+/// opening book relies on that prime size for its CRT check.
 pub trait TableKey: Copy {
     fn index(self, size: usize) -> usize;
-    fn partial(self, mask: u64) -> u64;
 }
+
+// Key reduction runs in native `usize`. Reject non-64-bit targets at compile
+// time instead of truncating keys.
+const _: () = assert!(usize::BITS == 64);
 
 macro_rules! impl_table_key {
     ($key:ty, $wide:ty) => {
         impl TableKey for $key {
             fn index(self, size: usize) -> usize {
                 ((self as $wide) % (size as $wide)) as usize
-            }
-
-            fn partial(self, mask: u64) -> u64 {
-                (self as u64) & mask
             }
         }
     };
@@ -20,33 +23,5 @@ macro_rules! impl_table_key {
 impl_table_key!(u8, usize);
 impl_table_key!(u16, usize);
 impl_table_key!(u32, usize);
-impl_table_key!(u64, u64);
+impl_table_key!(u64, usize);
 impl_table_key!(u128, u128);
-
-pub trait PartialKey: Copy + Default + PartialEq {
-    fn from_partial(partial: u64) -> Self;
-}
-
-impl PartialKey for u8 {
-    fn from_partial(partial: u64) -> Self {
-        partial as u8
-    }
-}
-
-impl PartialKey for u16 {
-    fn from_partial(partial: u64) -> Self {
-        partial as u16
-    }
-}
-
-impl PartialKey for u32 {
-    fn from_partial(partial: u64) -> Self {
-        partial as u32
-    }
-}
-
-impl PartialKey for u64 {
-    fn from_partial(partial: u64) -> Self {
-        partial
-    }
-}

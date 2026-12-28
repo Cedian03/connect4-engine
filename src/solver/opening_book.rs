@@ -4,13 +4,66 @@ use std::io::Read;
 use std::path::Path;
 
 use crate::board::{magic::*, BitBoard, Board};
+use crate::key::TableKey;
 
-use super::transposition_table::{table_size, TranspositionTable};
+use super::table::{table_size, Entry};
 use super::Solver;
 
+const BOOK_KEY_SIZE: usize = 1;
+const BOOK_VALUE_SIZE: usize = 1;
+const MAX_BOOK_LOG_SIZE: usize = 40;
+
+// Accepted books keep keys below `table_size * 256` (required for the CRT
+// check). The table-size limit plus a one-byte partial key bounds that range
+// below `2^MAX_BOOK_KEY_RANGE_BITS`. The base-3 accumulator can reach 3x the
+// final key; the assertion below proves that still fits in `u64`.
+const MAX_BOOK_KEY_RANGE_BITS: usize = MAX_BOOK_LOG_SIZE + 1 + 8 * BOOK_KEY_SIZE;
+const MAX_BOOK_KEY_3_INTERMEDIATE: u128 = 3 * (1u128 << MAX_BOOK_KEY_RANGE_BITS);
+const _: () = assert!(MAX_BOOK_KEY_3_INTERMEDIATE <= u64::MAX as u128);
+
+// A lookup matches the slot (`key % table_size`) and an 8-bit partial key.
+// The odd-prime table size is coprime with 256, so by CRT the pair is unique
+// for keys below `table_size * 256`; `OpeningBook::open` enforces that range.
+struct BookTable {
+    entries: Vec<Entry<u8>>,
+}
+
+impl fmt::Debug for BookTable {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("BookTable")
+            .field("size", &self.entries.len())
+            .finish()
+    }
+}
+
+impl BookTable {
+    fn from_parts(keys: Vec<u8>, vals: Vec<i8>) -> Self {
+        assert!(keys.len() == vals.len());
+        let entries = keys
+            .into_iter()
+            .zip(vals)
+            .map(|(key, val)| Entry { key, val })
+            .collect();
+
+        Self { entries }
+    }
+
+    #[inline(always)]
+    fn get(&self, key: u64) -> Option<i32> {
+        let entry = &self.entries[key.index(self.entries.len())];
+        let stored_key: u8 = entry.key;
+        let val: i8 = entry.val;
+        (stored_key == key as u8)
+            .then_some(val as i32)
+            .filter(|&v| v != 0)
+    }
+}
+
 /// Precomputed opening-book positions for `W`x`H` boards.
+///
+/// Lookups rely on the validated key range and the book table's CRT check.
 pub struct OpeningBook<const W: usize, const H: usize> {
-    table: TranspositionTable<W, H, u8>,
+    table: BookTable,
     depth: usize,
 }
 
@@ -58,13 +111,13 @@ where
         if depth > W * H || 3u128.checked_pow((depth + W) as u32).is_none() {
             return Err(BookFormatError::InvalidDepth { depth }.into());
         }
-        if key_size != 1 {
+        if key_size != BOOK_KEY_SIZE {
             return Err(BookFormatError::UnsupportedKeySize(key_size).into());
         }
-        if val_size != 1 {
+        if val_size != BOOK_VALUE_SIZE {
             return Err(BookFormatError::UnsupportedValueSize(val_size).into());
         }
-        if log_size > 40 || log_size >= usize::BITS as usize {
+        if log_size > MAX_BOOK_LOG_SIZE || log_size >= usize::BITS as usize {
             return Err(BookFormatError::InvalidTableLogSize(log_size).into());
         }
 
@@ -84,6 +137,8 @@ where
             return Err(BookFormatError::InvalidTableLogSize(log_size).into());
         }
 
+        // `key_3` stays below this bound; CRT lookups need keys below
+        // `size * 256`.
         let max_key = 3u128
             .checked_pow((depth + W - 1) as u32)
             .ok_or(BookFormatError::InvalidDepth { depth })?;
@@ -91,6 +146,9 @@ where
         if max_key > key_range {
             return Err(BookFormatError::InvalidKeyRange { max_key, key_range }.into());
         }
+        // next_prime(n) < 2n keeps accepted keys below this bound, which is
+        // what makes the u64 conversion safe.
+        debug_assert!(max_key < (1u128 << MAX_BOOK_KEY_RANGE_BITS));
 
         let key_bytes = key_size * size;
         let val_bytes = val_size * size;
@@ -110,10 +168,8 @@ where
         f.read_exact(&mut val_buf)?;
         let vals = val_buf.into_iter().map(|x| x as i8).collect();
 
-        let partial_key_mask = (1u64 << (8 * key_size)) - 1;
-
         Ok(Self {
-            table: TranspositionTable::from_parts(keys, vals, partial_key_mask),
+            table: BookTable::from_parts(keys, vals),
             depth,
         })
     }
@@ -124,12 +180,15 @@ where
     }
 
     pub(crate) fn get_position(&self, p: &BitBoard<W, H>) -> Option<i32> {
-        // `open` validates depth, `u128` range, and CRT range, so keys within
-        // `depth` are always `Some`.
-        (p.half_turn() <= self.depth as i32)
-            .then(|| p.key_3())
-            .flatten()
-            .and_then(|key| self.table.get(key))
+        if p.half_turn() > self.depth as i32 {
+            return None;
+        }
+        // `open` guarantees this conversion fits in `u64`.
+        let key = p
+            .key_3::<u64>()
+            .expect("validated opening book key must fit in u64");
+        self.table
+            .get(key)
             .map(|val| val + Solver::<W, H>::MIN_SCORE - 1)
     }
 
