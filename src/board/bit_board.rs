@@ -2,6 +2,66 @@ use num_traits::{ConstZero, PrimInt, Zero};
 
 use super::{magic::*, Board};
 
+#[cfg(target_arch = "x86_64")]
+macro_rules! batch_winning_cells_7x6_avx2_body {
+    ($cur:expr, $occupied:expr, $moves:expr, $out:expr, $len:expr) => {{
+        use std::arch::x86_64::*;
+
+        // SAFETY: callers only invoke this when AVX2 is available at compile
+        // time or after a runtime feature check. `$moves` and `$out` are
+        // 8-element arrays.
+        unsafe {
+            let cur = _mm256_set1_epi64x($cur as i64);
+            let occupied = _mm256_set1_epi64x($occupied as i64);
+            let board_mask =
+                _mm256_set1_epi64x(0b0111111_0111111_0111111_0111111_0111111_0111111_0111111);
+
+            for chunk in [0, 4] {
+                if chunk >= $len {
+                    break;
+                }
+                let values = _mm256_loadu_si256($moves.as_ptr().add(chunk).cast());
+                let x = _mm256_or_si256(cur, values);
+
+                let mut r = _mm256_and_si256(
+                    _mm256_and_si256(_mm256_slli_epi64::<1>(x), _mm256_slli_epi64::<2>(x)),
+                    _mm256_slli_epi64::<3>(x),
+                );
+
+                macro_rules! direction {
+                    ($shift:literal) => {{
+                        let a = _mm256_slli_epi64::<$shift>(x);
+                        let b = _mm256_slli_epi64::<{ 2 * $shift }>(x);
+                        let c = _mm256_slli_epi64::<{ 3 * $shift }>(x);
+                        let d = _mm256_srli_epi64::<$shift>(x);
+                        let e = _mm256_srli_epi64::<{ 2 * $shift }>(x);
+                        let f = _mm256_srli_epi64::<{ 3 * $shift }>(x);
+
+                        let p = _mm256_and_si256(a, b);
+                        let q = _mm256_and_si256(d, e);
+                        let t1 = _mm256_and_si256(p, c);
+                        let t2 = _mm256_and_si256(p, d);
+                        let t3 = _mm256_and_si256(q, a);
+                        let t4 = _mm256_and_si256(q, f);
+                        r = _mm256_or_si256(
+                            r,
+                            _mm256_or_si256(_mm256_or_si256(t1, t2), _mm256_or_si256(t3, t4)),
+                        );
+                    }};
+                }
+
+                direction!(7);
+                direction!(8);
+                direction!(6);
+
+                let excluded = _mm256_or_si256(occupied, values);
+                let cells = _mm256_and_si256(_mm256_andnot_si256(excluded, r), board_mask);
+                _mm256_storeu_si256($out.as_mut_ptr().add(chunk).cast(), cells);
+            }
+        }
+    }};
+}
+
 #[derive(Debug, Copy, Clone, Default, PartialEq, Eq)]
 pub struct BitBoard<const W: usize = 7, const H: usize = 6>
 where
@@ -57,9 +117,8 @@ where
     }
 
     #[inline(always)]
-    pub(crate) fn possible_non_losing_moves(&self) -> BitMask<W, H> {
+    pub(crate) fn possible_non_losing_moves(&self, opponent_win: BitMask<W, H>) -> BitMask<W, H> {
         let mut possible_mask = self.possible_mask();
-        let opponent_win = self.opponent_winning_cells();
         let forced_moves = possible_mask & opponent_win;
 
         if forced_moves.is_not_zero() {
@@ -111,7 +170,7 @@ where
     }
 
     #[inline(always)]
-    fn opponent_winning_cells(&self) -> BitMask<W, H> {
+    pub(crate) fn opponent_winning_cells(&self) -> BitMask<W, H> {
         Self::compute_winning_cells(self.curr ^ self.mask, self.mask)
     }
 
@@ -244,6 +303,37 @@ where
 
         *key = key.checked_mul(&three)?;
         Some(())
+    }
+
+    /// Computes the child opponent-winning masks for up to 8 legal moves on a
+    /// 7x6 board, four moves at a time.
+    #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+    #[inline(always)]
+    pub(crate) fn batch_winning_cells_7x6(
+        cur: u64,
+        occupied: u64,
+        moves: &[u64; 8],
+        out: &mut [u64; 8],
+        len: usize,
+    ) {
+        batch_winning_cells_7x6_avx2_body!(cur, occupied, moves, out, len);
+    }
+
+    /// Runtime-dispatched AVX2 variant for builds without compile-time AVX2.
+    ///
+    /// # Safety
+    ///
+    /// Caller must ensure AVX2 is supported by the CPU.
+    #[cfg(all(target_arch = "x86_64", not(target_feature = "avx2")))]
+    #[target_feature(enable = "avx2")]
+    pub(crate) unsafe fn batch_winning_cells_7x6(
+        cur: u64,
+        occupied: u64,
+        moves: &[u64; 8],
+        out: &mut [u64; 8],
+        len: usize,
+    ) {
+        batch_winning_cells_7x6_avx2_body!(cur, occupied, moves, out, len);
     }
 
     pub(crate) fn cell_mask(col: usize, row: usize) -> BitMask<W, H> {

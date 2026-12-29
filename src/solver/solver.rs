@@ -1,4 +1,5 @@
 use std::fmt;
+use std::mem::MaybeUninit;
 
 use num_traits::{PrimInt, Zero};
 
@@ -171,6 +172,7 @@ where
         } else {
             0
         };
+        let opponent_win = board.opponent_winning_cells();
         while min < max {
             let mut med = min + (max - min) / 2;
             if med <= 0 && min / 2 < med {
@@ -179,7 +181,15 @@ where
                 med = max / 2
             }
 
-            let r = self.negamax(board, key, table_index, med, med + 1);
+            let r = self.negamax(
+                board,
+                key,
+                table_index,
+                opponent_win,
+                half_turn,
+                med,
+                med + 1,
+            );
 
             if r <= med {
                 max = r
@@ -191,11 +201,14 @@ where
         min
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn negamax(
         &mut self,
         board: &BitBoard<W, H>,
         key: BitMask<W, H>,
         table_index: usize,
+        opponent_win: BitMask<W, H>,
+        half_turn: i32,
         mut alpha: i32,
         mut beta: i32,
     ) -> i32 {
@@ -204,14 +217,13 @@ where
 
         self.searched += 1;
 
-        let half_turn = board.half_turn();
         let ply = half_turn as usize;
         let has_table = half_turn < Self::MAX_DEPTH - 2;
         if has_table {
             debug_assert_eq!(self.table.index(key), table_index);
         }
 
-        let possible = board.possible_non_losing_moves();
+        let possible = board.possible_non_losing_moves(opponent_win);
         if possible.is_zero() {
             return -(Self::MAX_DEPTH - half_turn) / 2;
         }
@@ -269,10 +281,11 @@ where
         };
         let move_count = possible.count_ones();
         if move_count == 1 {
-            let (child_key, child_index) = self.child_key_index(board, possible, half_turn + 1);
+            let child_index = self.child_index(board, possible, half_turn + 1);
+            let child_opponent_win = Self::winning_cells_after(board, possible) & !possible;
             let child = Child {
                 mask: possible,
-                key: child_key,
+                opponent_win: child_opponent_win,
                 index: child_index,
             };
             return self.search_children(board, node, alpha, beta, std::iter::once(child));
@@ -284,29 +297,32 @@ where
             let high = rest;
             let low_col = low.trailing_zeros() as usize / (H + 1);
             let high_col = high.trailing_zeros() as usize / (H + 1);
-            let low_score = Self::heuristic(board, low);
-            let high_score = Self::heuristic(board, high);
-            let low_rank = MoveSorter::<W, H>::center_rank(low_col);
-            let high_rank = MoveSorter::<W, H>::center_rank(high_col);
+            let low_win = Self::winning_cells_after(board, low) & !low;
+            let high_win = Self::winning_cells_after(board, high) & !high;
+            let low_score = low_win.count_ones();
+            let high_score = high_win.count_ones();
+            let low_rank = MoveList::<W, H>::center_rank(low_col);
+            let high_rank = MoveList::<W, H>::center_rank(high_col);
             let moves =
                 if high_score > low_score || (high_score == low_score && high_rank < low_rank) {
-                    [high, low]
+                    [(high, high_win), (low, low_win)]
                 } else {
-                    [low, high]
+                    [(low, low_win), (high, high_win)]
                 };
-            let children = moves.map(|mask| {
-                let (child_key, child_index) = self.child_key_index(board, mask, half_turn + 1);
+            let children = moves.map(|(mask, opponent_win)| {
+                let child_index = self.child_index(board, mask, half_turn + 1);
                 Child {
                     mask,
-                    key: child_key,
+                    opponent_win,
                     index: child_index,
                 }
             });
             return self.search_children(board, node, alpha, beta, children);
         }
 
-        let moves = self.build_moves(board, possible, half_turn);
-        self.search_children(board, node, alpha, beta, moves)
+        let mut moves = MoveList::new();
+        self.build_moves(board, possible, half_turn, &mut moves);
+        self.search_children(board, node, alpha, beta, &mut moves)
     }
 
     #[inline(always)]
@@ -324,7 +340,16 @@ where
         for child in children {
             let mut new_board = *board;
             new_board.play_mask(child.mask);
-            let score = -self.negamax(&new_board, child.key, child.index, -beta, -alpha);
+            let key = new_board.key();
+            let score = -self.negamax(
+                &new_board,
+                key,
+                child.index,
+                child.opponent_win,
+                node.ply as i32 + 1,
+                -beta,
+                -alpha,
+            );
             if score >= beta {
                 self.table.put_index(
                     node.key,
@@ -353,8 +378,14 @@ where
         board: &BitBoard<W, H>,
         possible: BitMask<W, H>,
         half_turn: i32,
-    ) -> MoveSorter<W, H> {
-        let mut moves = MoveSorter::default();
+        moves: &mut MoveList<W, H>,
+    ) {
+        #[cfg(target_arch = "x86_64")]
+        if W == 7 && H == 6 && avx2_available_7x6() {
+            self.build_moves_7x6(board, possible, half_turn, moves);
+            return;
+        }
+
         let mut remaining = possible;
         let one = BitMask::<W, H>::from(1);
         while remaining.is_not_zero() {
@@ -362,45 +393,102 @@ where
             let mask = remaining ^ rest;
             remaining = rest;
             let col = mask.trailing_zeros() as usize / (H + 1);
-            let (child_key, child_index) = self.child_key_index(board, mask, half_turn + 1);
+            let child_index = self.child_index(board, mask, half_turn + 1);
+            let opponent_win = Self::winning_cells_after(board, mask) & !mask;
             moves.add(
                 Child {
                     mask,
-                    key: child_key,
+                    opponent_win,
                     index: child_index,
                 },
-                MoveSorter::<W, H>::center_rank(col),
-                Self::heuristic(board, mask),
+                MoveList::<W, H>::center_rank(col),
+                opponent_win.count_ones(),
             );
         }
-        moves
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    #[inline]
+    fn build_moves_7x6(
+        &self,
+        board: &BitBoard<W, H>,
+        possible: BitMask<W, H>,
+        half_turn: i32,
+        list: &mut MoveList<W, H>,
+    ) {
+        let mut remaining = possible;
+        let one = BitMask::<W, H>::from(1);
+        let mut moves_u64 = [0u64; 8];
+        let mut len = 0;
+        while remaining.is_not_zero() {
+            let rest = remaining & (remaining - one);
+            let mask = remaining ^ rest;
+            remaining = rest;
+            list.children[len].write(Child {
+                mask,
+                opponent_win: BitMask::<W, H>::default(),
+                index: self.child_index(board, mask, half_turn + 1),
+            });
+            moves_u64[len] = mask.as_u64();
+            len += 1;
+        }
+
+        let mut out = [0u64; 8];
+        #[cfg(target_feature = "avx2")]
+        BitBoard::<W, H>::batch_winning_cells_7x6(
+            board.curr().as_u64(),
+            board.mask().as_u64(),
+            &moves_u64,
+            &mut out,
+            len,
+        );
+        #[cfg(not(target_feature = "avx2"))]
+        // SAFETY: `build_moves_7x6` is only called after `avx2_available_7x6`.
+        unsafe {
+            BitBoard::<W, H>::batch_winning_cells_7x6(
+                board.curr().as_u64(),
+                board.mask().as_u64(),
+                &moves_u64,
+                &mut out,
+                len,
+            );
+        }
+
+        for (i, &out_i) in out.iter().take(len).enumerate() {
+            let opponent_win = BitMask::<W, H>::from_u64(out_i);
+            // SAFETY: slot `i` was written in the collection loop above.
+            let child = unsafe { list.children[i].assume_init_mut() };
+            child.opponent_win = opponent_win;
+            let rank = CENTER_RANK_7X6[(child.mask.trailing_zeros() as usize) & 63];
+            let score = opponent_win.count_ones();
+            list.keys[i] = (score << 8) | (((15 - rank) as u32) << 4) | i as u32;
+        }
+        list.len = len;
+        list.cursor = W;
+        list.sort_keys_7();
     }
 
     #[inline]
-    fn child_key_index(
+    fn child_index(
         &self,
         board: &BitBoard<W, H>,
         mask: BitMask<W, H>,
         child_half_turn: i32,
-    ) -> (BitMask<W, H>, usize) {
-        let mut child = *board;
-        child.play_mask(mask);
-        let key = child.key();
-        let index = if child_half_turn < Self::MAX_DEPTH - 2 {
+    ) -> usize {
+        if child_half_turn < Self::MAX_DEPTH - 2 {
+            let key = (board.curr() ^ board.mask()) + (board.mask() | mask);
             let child_ply = child_half_turn as usize;
             let index = self.table.index(key);
             self.table.prefetch_index(child_ply, index);
             index
         } else {
             0
-        };
-        (key, index)
+        }
     }
 
     #[inline(always)]
-    fn heuristic(position: &BitBoard<W, H>, mask: BitMask<W, H>) -> u32 {
+    fn winning_cells_after(position: &BitBoard<W, H>, mask: BitMask<W, H>) -> BitMask<W, H> {
         BitBoard::<W, H>::compute_winning_cells(position.curr() | mask, position.mask())
-            .count_ones()
     }
 }
 
@@ -417,23 +505,27 @@ where
     }
 }
 
-#[derive(Debug, Copy, Clone)]
-struct MoveSorter<const W: usize, const H: usize>
+struct MoveList<const W: usize, const H: usize>
 where
     Board<W, H>: BoardShape,
 {
-    entries: [Entry<W, H>; W],
+    children: [MaybeUninit<Child<W, H>>; W],
+    keys: [u32; W],
+    cursor: usize,
     len: usize,
 }
 
-impl<const W: usize, const H: usize> Default for MoveSorter<W, H>
+impl<const W: usize, const H: usize> MoveList<W, H>
 where
     Board<W, H>: BoardShape,
 {
-    fn default() -> Self {
+    #[inline(always)]
+    fn new() -> Self {
         Self {
+            children: [MaybeUninit::uninit(); W],
+            keys: [0; W],
+            cursor: 0,
             len: 0,
-            entries: [Entry::default(); W],
         }
     }
 }
@@ -454,7 +546,7 @@ where
     Board<W, H>: BoardShape,
 {
     mask: BitMask<W, H>,
-    key: BitMask<W, H>,
+    opponent_win: BitMask<W, H>,
     index: usize,
 }
 
@@ -465,36 +557,44 @@ where
     fn default() -> Self {
         Self {
             mask: BitMask::<W, H>::default(),
-            key: BitMask::<W, H>::default(),
+            opponent_win: BitMask::<W, H>::default(),
             index: 0,
         }
     }
 }
 
-#[derive(Debug, Copy, Clone)]
-struct Entry<const W: usize, const H: usize>
-where
-    Board<W, H>: BoardShape,
-{
-    child: Child<W, H>,
-    rank: u8,
-    score: u32,
-}
-
-impl<const W: usize, const H: usize> Default for Entry<W, H>
-where
-    Board<W, H>: BoardShape,
-{
-    fn default() -> Self {
-        Self {
-            child: Child::default(),
-            rank: 0,
-            score: 0,
+#[cfg(target_arch = "x86_64")]
+const fn center_rank_7x6_table() -> [u8; 64] {
+    let column_ranks = [5u8, 3, 1, 0, 2, 4, 6];
+    let mut table = [0u8; 64];
+    let mut col = 0;
+    while col < 7 {
+        let mut row = 0;
+        while row < 7 {
+            table[col * 7 + row] = column_ranks[col];
+            row += 1;
         }
+        col += 1;
     }
+    table
 }
 
-impl<const W: usize, const H: usize> MoveSorter<W, H>
+#[cfg(target_arch = "x86_64")]
+const CENTER_RANK_7X6: [u8; 64] = center_rank_7x6_table();
+
+#[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+#[inline(always)]
+fn avx2_available_7x6() -> bool {
+    true
+}
+
+#[cfg(all(target_arch = "x86_64", not(target_feature = "avx2")))]
+#[inline(always)]
+fn avx2_available_7x6() -> bool {
+    std::arch::is_x86_feature_detected!("avx2")
+}
+
+impl<const W: usize, const H: usize> MoveList<W, H>
 where
     Board<W, H>: BoardShape,
 {
@@ -502,34 +602,56 @@ where
     fn center_rank(col: usize) -> u8 {
         let center = W / 2;
         let dist = col.abs_diff(center);
-        if dist == 0 {
-            0
-        } else if col < center {
-            (2 * dist - 1) as u8
-        } else {
-            (2 * dist) as u8
-        }
+        (2 * dist - usize::from(col < center)) as u8
     }
 
     #[inline(always)]
     fn add(&mut self, child: Child<W, H>, rank: u8, score: u32) {
-        let entry = Entry { child, rank, score };
-        let mut pos = self.len;
-        while pos != 0 && Self::is_better(&self.entries[pos - 1], &entry) {
-            self.entries[pos] = self.entries[pos - 1];
+        let slot = self.len;
+        self.children[slot].write(child);
+        let key = (score << 8) | (((15 - rank) as u32) << 4) | slot as u32;
+        let mut pos = slot;
+        while pos != 0 && self.keys[pos - 1] > key {
+            self.keys[pos] = self.keys[pos - 1];
             pos -= 1;
         }
-        self.entries[pos] = entry;
+        self.keys[pos] = key;
         self.len += 1;
+        self.cursor = self.len;
     }
 
+    #[cfg(target_arch = "x86_64")]
     #[inline(always)]
-    fn is_better(a: &Entry<W, H>, b: &Entry<W, H>) -> bool {
-        a.score > b.score || (a.score == b.score && a.rank < b.rank)
+    fn sort_keys_7(&mut self) {
+        macro_rules! compare_exchange {
+            ($a:expr, $b:expr) => {{
+                let a = self.keys[$a];
+                let b = self.keys[$b];
+                self.keys[$a] = a.min(b);
+                self.keys[$b] = a.max(b);
+            }};
+        }
+
+        compare_exchange!(0, 6);
+        compare_exchange!(2, 3);
+        compare_exchange!(4, 5);
+        compare_exchange!(0, 2);
+        compare_exchange!(1, 4);
+        compare_exchange!(3, 6);
+        compare_exchange!(0, 1);
+        compare_exchange!(2, 5);
+        compare_exchange!(3, 4);
+        compare_exchange!(1, 2);
+        compare_exchange!(4, 6);
+        compare_exchange!(2, 3);
+        compare_exchange!(4, 5);
+        compare_exchange!(1, 2);
+        compare_exchange!(3, 4);
+        compare_exchange!(5, 6);
     }
 }
 
-impl<const W: usize, const H: usize> Iterator for MoveSorter<W, H>
+impl<const W: usize, const H: usize> Iterator for MoveList<W, H>
 where
     Board<W, H>: BoardShape,
 {
@@ -541,7 +663,11 @@ where
             None
         } else {
             self.len -= 1;
-            Some(self.entries[self.len].child)
+            self.cursor -= 1;
+            let slot = (self.keys[self.cursor] & 0x0F) as usize;
+            debug_assert!(slot < W);
+            // SAFETY: sort keys only contain slots written by `add` or the SIMD builder.
+            Some(unsafe { self.children.get_unchecked(slot).assume_init() })
         }
     }
 }

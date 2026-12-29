@@ -4,19 +4,20 @@ use crate::board::magic::BitMask;
 use crate::key::TableKey;
 use crate::{Board, BoardShape};
 
-use super::table::{table_size_at_least, Entry};
+use super::table::Entry;
 
 /// Ply-partitioned transposition table in one contiguous allocation.
 ///
-/// Each ply has its own partition of roughly `2^log_size` entries. Entries
-/// store the full board key, so index collisions are caught by comparison and
-/// no CRT range constraint is needed.
+/// Each ply has its own partition of `2^log_size` entries. Entries store the
+/// full board key, so index collisions are caught by comparison and no CRT
+/// range constraint is needed.
 pub struct PlyTable<const W: usize, const H: usize>
 where
     Board<W, H>: BoardShape,
 {
     entries: Vec<Entry<BitMask<W, H>>>,
     partition_size: usize,
+    log_size: u32,
 }
 
 impl<const W: usize, const H: usize> fmt::Debug for PlyTable<W, H>
@@ -38,18 +39,19 @@ where
 {
     pub fn new(log_size: usize) -> Self {
         let count = W.saturating_mul(H).saturating_sub(2).max(1);
-        let partition_size = table_size_at_least(1 << log_size);
+        let partition_size = 1usize << log_size;
         let total = partition_size * count;
 
         Self {
             entries: vec![Entry::default(); total],
             partition_size,
+            log_size: log_size as u32,
         }
     }
 
     #[inline(always)]
     fn slot(&self, ply: usize, i: usize) -> usize {
-        ply * self.partition_size + i
+        (ply << self.log_size) + i
     }
 
     pub fn clear(&mut self) {
@@ -58,7 +60,7 @@ where
 
     #[inline(always)]
     pub fn index(&self, key: BitMask<W, H>) -> usize {
-        key.index(self.partition_size)
+        key.hash_index(self.log_size)
     }
 
     #[inline(always)]
@@ -104,25 +106,23 @@ mod tests {
     #[test]
     fn test_ply_table_partition_count() {
         let table = PlyTable::<7, 6>::new(14);
-        assert_eq!(table.partition_size, table_size_at_least(1 << 14));
+        assert_eq!(table.partition_size, 1 << 14);
         assert_eq!(table.entries.len(), table.partition_size * (7 * 6 - 2));
     }
 
     #[test]
     fn test_ply_table_uses_log_size_per_partition() {
         let table = PlyTable::<7, 6>::new(10);
-        assert_eq!(table.partition_size, table_size_at_least(1 << 10));
+        assert_eq!(table.partition_size, 1 << 10);
         assert_eq!(table.entries.len(), table.partition_size * (7 * 6 - 2));
     }
 
     #[test]
     fn test_ply_table_wide_board_stores_full_u128_key() {
         let mut table = PlyTable::<9, 7>::new(14);
-        let partition_size = table.partition_size as u128;
         let key_b: BitMask<9, 7> = 0x1234;
-        let key_a: BitMask<9, 7> = key_b + ((1u128 << 64) * partition_size);
+        let key_a: BitMask<9, 7> = key_b + (1u128 << 64);
         assert_ne!(key_a, key_b);
-        assert_eq!(table.index(key_a), table.index(key_b));
 
         let i = table.index(key_a);
         table.put_index(key_a, 5, i, 7);

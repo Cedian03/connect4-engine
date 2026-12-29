@@ -11,10 +11,6 @@ pub(super) fn table_size(log_size: usize) -> usize {
     next_prime(1 << log_size)
 }
 
-pub(super) fn table_size_at_least(size: usize) -> usize {
-    next_prime(size.max(3))
-}
-
 fn next_prime(n: usize) -> usize {
     if has_factor(n, 2, n) {
         next_prime(n + 1)

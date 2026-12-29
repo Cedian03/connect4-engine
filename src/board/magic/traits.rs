@@ -48,10 +48,30 @@ pub trait BitMaskOps:
     fn is_not_zero(&self) -> bool {
         !self.is_zero()
     }
+
+    /// Returns the value as `u64`.
+    #[inline(always)]
+    fn as_u64(self) -> u64 {
+        self.as_()
+    }
+
+    /// Converts a `u64` into this bitmask type.
+    fn from_u64(value: u64) -> Self;
 }
 
-impl BitMaskOps for u8 {}
-impl BitMaskOps for u16 {}
-impl BitMaskOps for u32 {}
-impl BitMaskOps for u64 {}
-impl BitMaskOps for u128 {}
+macro_rules! impl_bit_mask_ops {
+    ($type:ty) => {
+        impl BitMaskOps for $type {
+            #[inline(always)]
+            fn from_u64(value: u64) -> Self {
+                value as $type
+            }
+        }
+    };
+}
+
+impl_bit_mask_ops!(u8);
+impl_bit_mask_ops!(u16);
+impl_bit_mask_ops!(u32);
+impl_bit_mask_ops!(u64);
+impl_bit_mask_ops!(u128);
