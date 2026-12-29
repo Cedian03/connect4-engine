@@ -6,6 +6,26 @@ use crate::{Board, BoardShape};
 
 use super::table::Entry;
 
+/// Index of an entry inside one ply partition.
+#[repr(transparent)]
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub(super) struct TableIndex(usize);
+
+impl TableIndex {
+    /// Placeholder for positions outside the table depth range.
+    pub(super) const NONE: Self = Self(0);
+
+    #[inline(always)]
+    const fn new(raw: usize) -> Self {
+        Self(raw)
+    }
+
+    #[inline(always)]
+    fn get(self) -> usize {
+        self.0
+    }
+}
+
 /// Ply-partitioned transposition table in one contiguous allocation.
 ///
 /// Each ply has its own partition of `2^log_size` entries. Entries store the
@@ -50,8 +70,8 @@ where
     }
 
     #[inline(always)]
-    fn slot(&self, ply: usize, i: usize) -> usize {
-        (ply << self.log_size) + i
+    fn slot(&self, ply: usize, index: TableIndex) -> usize {
+        (ply << self.log_size) + index.get()
     }
 
     pub fn clear(&mut self) {
@@ -59,13 +79,13 @@ where
     }
 
     #[inline(always)]
-    pub fn index(&self, key: BitMask<W, H>) -> usize {
-        key.hash_index(self.log_size)
+    pub fn index(&self, key: BitMask<W, H>) -> TableIndex {
+        TableIndex::new(key.hash_index(self.log_size))
     }
 
     #[inline(always)]
-    pub fn get_index(&self, key: BitMask<W, H>, ply: usize, i: usize) -> Option<i32> {
-        let entry = &self.entries[self.slot(ply, i)];
+    pub fn get_index(&self, key: BitMask<W, H>, ply: usize, index: TableIndex) -> Option<i32> {
+        let entry = &self.entries[self.slot(ply, index)];
         let stored_key = entry.key;
         let val: i8 = entry.val;
         (stored_key == key)
@@ -74,16 +94,16 @@ where
     }
 
     #[inline(always)]
-    pub fn put_index(&mut self, key: BitMask<W, H>, ply: usize, i: usize, val: i8) {
-        let slot = self.slot(ply, i);
+    pub fn put_index(&mut self, key: BitMask<W, H>, ply: usize, index: TableIndex, val: i8) {
+        let slot = self.slot(ply, index);
         let entry = &mut self.entries[slot];
         entry.key = key;
         entry.val = val;
     }
 
     #[inline(always)]
-    pub fn prefetch_index(&self, ply: usize, i: usize) {
-        let slot = self.slot(ply, i);
+    pub fn prefetch_index(&self, ply: usize, index: TableIndex) {
+        let slot = self.slot(ply, index);
         prefetch_read(self.entries.as_ptr().wrapping_add(slot));
     }
 }

@@ -3,7 +3,10 @@ use std::mem::MaybeUninit;
 
 use num_traits::{PrimInt, Zero};
 
-use super::{ply_table::PlyTable, OpeningBook};
+use super::{
+    ply_table::{PlyTable, TableIndex},
+    OpeningBook,
+};
 use crate::board::{magic::*, BitBoard, Board};
 use crate::{Error, Result};
 
@@ -170,7 +173,7 @@ where
         let table_index = if half_turn < Self::MAX_DEPTH - 2 {
             self.table.index(key)
         } else {
-            0
+            TableIndex::NONE
         };
         let opponent_win = board.opponent_winning_cells();
         while min < max {
@@ -206,7 +209,7 @@ where
         &mut self,
         board: &BitBoard<W, H>,
         key: BitMask<W, H>,
-        table_index: usize,
+        table_index: TableIndex,
         opponent_win: BitMask<W, H>,
         half_turn: i32,
         mut alpha: i32,
@@ -461,7 +464,7 @@ where
             child.opponent_win = opponent_win;
             let rank = CENTER_RANK_7X6[(child.mask.trailing_zeros() as usize) & 63];
             let score = opponent_win.count_ones();
-            list.keys[i] = (score << 8) | (((15 - rank) as u32) << 4) | i as u32;
+            list.keys[i] = MoveSortKey::new(score, rank, i);
         }
         list.len = len;
         list.cursor = W;
@@ -474,7 +477,7 @@ where
         board: &BitBoard<W, H>,
         mask: BitMask<W, H>,
         child_half_turn: i32,
-    ) -> usize {
+    ) -> TableIndex {
         if child_half_turn < Self::MAX_DEPTH - 2 {
             let key = (board.curr() ^ board.mask()) + (board.mask() | mask);
             let child_ply = child_half_turn as usize;
@@ -482,7 +485,7 @@ where
             self.table.prefetch_index(child_ply, index);
             index
         } else {
-            0
+            TableIndex::NONE
         }
     }
 
@@ -510,7 +513,7 @@ where
     Board<W, H>: BoardShape,
 {
     children: [MaybeUninit<Child<W, H>>; W],
-    keys: [u32; W],
+    keys: [MoveSortKey; W],
     cursor: usize,
     len: usize,
 }
@@ -523,7 +526,7 @@ where
     fn new() -> Self {
         Self {
             children: [MaybeUninit::uninit(); W],
-            keys: [0; W],
+            keys: [MoveSortKey::default(); W],
             cursor: 0,
             len: 0,
         }
@@ -537,7 +540,7 @@ where
 {
     key: BitMask<W, H>,
     ply: usize,
-    table_index: usize,
+    table_index: TableIndex,
 }
 
 #[derive(Debug, Copy, Clone)]
@@ -547,19 +550,32 @@ where
 {
     mask: BitMask<W, H>,
     opponent_win: BitMask<W, H>,
-    index: usize,
+    index: TableIndex,
 }
 
-impl<const W: usize, const H: usize> Default for Child<W, H>
-where
-    Board<W, H>: BoardShape,
-{
-    fn default() -> Self {
-        Self {
-            mask: BitMask::<W, H>::default(),
-            opponent_win: BitMask::<W, H>::default(),
-            index: 0,
-        }
+/// Packed move-ordering key: `score | (15 - rank) | slot`.
+///
+/// Larger keys sort better: higher score first, then lower center rank, then
+/// later discovery slot to preserve the previous tie-breaking order.
+#[repr(transparent)]
+#[derive(Debug, Copy, Clone, Default, PartialEq, Eq, PartialOrd, Ord)]
+struct MoveSortKey(u32);
+
+impl MoveSortKey {
+    const SLOT_BITS: u32 = 4;
+    const SLOT_MASK: u32 = (1 << Self::SLOT_BITS) - 1;
+    const MAX_RANK: u8 = Self::SLOT_MASK as u8;
+
+    #[inline(always)]
+    fn new(score: u32, rank: u8, slot: usize) -> Self {
+        debug_assert!(rank <= Self::MAX_RANK);
+        debug_assert!(slot <= Self::SLOT_MASK as usize);
+        Self((score << 8) | (u32::from(Self::MAX_RANK - rank) << Self::SLOT_BITS) | slot as u32)
+    }
+
+    #[inline(always)]
+    fn slot(self) -> usize {
+        (self.0 & Self::SLOT_MASK) as usize
     }
 }
 
@@ -609,7 +625,7 @@ where
     fn add(&mut self, child: Child<W, H>, rank: u8, score: u32) {
         let slot = self.len;
         self.children[slot].write(child);
-        let key = (score << 8) | (((15 - rank) as u32) << 4) | slot as u32;
+        let key = MoveSortKey::new(score, rank, slot);
         let mut pos = slot;
         while pos != 0 && self.keys[pos - 1] > key {
             self.keys[pos] = self.keys[pos - 1];
@@ -664,10 +680,29 @@ where
         } else {
             self.len -= 1;
             self.cursor -= 1;
-            let slot = (self.keys[self.cursor] & 0x0F) as usize;
+            let slot = self.keys[self.cursor].slot();
             debug_assert!(slot < W);
             // SAFETY: sort keys only contain slots written by `add` or the SIMD builder.
             Some(unsafe { self.children.get_unchecked(slot).assume_init() })
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::MoveSortKey;
+
+    #[test]
+    fn move_sort_key_orders_by_score_rank_and_slot() {
+        let center = MoveSortKey::new(2, 0, 0);
+        let edge = MoveSortKey::new(2, 1, 2);
+        let later_tie = MoveSortKey::new(2, 0, 3);
+        let better_score = MoveSortKey::new(3, 6, 0);
+
+        assert!(center > edge);
+        assert!(later_tie > center);
+        assert!(better_score > center);
+        assert_eq!(later_tie.slot(), 3);
+        assert_eq!(edge.slot(), 2);
     }
 }
