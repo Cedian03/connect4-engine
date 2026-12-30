@@ -356,7 +356,7 @@ where
                     node.key,
                     node.ply,
                     node.table_index,
-                    (score + Self::MAX_SCORE - 2 * Self::MIN_SCORE + 2) as i8,
+                    (score + Self::MAX_SCORE - 2 * Self::MIN_SCORE + 2) as i16,
                 );
                 return score;
             }
@@ -368,7 +368,7 @@ where
             node.key,
             node.ply,
             node.table_index,
-            (alpha - Self::MIN_SCORE + 1) as i8,
+            (alpha - Self::MIN_SCORE + 1) as i16,
         );
         alpha
     }

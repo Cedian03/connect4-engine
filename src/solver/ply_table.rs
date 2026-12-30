@@ -36,7 +36,7 @@ pub struct PlyTable<const W: usize, const H: usize>
 where
     Board<W, H>: BoardShape,
 {
-    entries: Vec<Entry<BitMask<W, H>>>,
+    entries: Vec<Entry<BitMask<W, H>, i16>>,
     partition_size: usize,
     log_size: u32,
 }
@@ -94,14 +94,14 @@ where
     pub fn get_index(&self, key: BitMask<W, H>, ply: usize, index: TableIndex) -> Option<i32> {
         let entry = &self.entries[self.slot(ply, index)];
         let stored_key = entry.key;
-        let val: i8 = entry.val;
+        let val: i16 = entry.val;
         (stored_key == key)
             .then_some(val as i32)
             .filter(|&v| v != 0)
     }
 
     #[inline(always)]
-    pub fn put_index(&mut self, key: BitMask<W, H>, ply: usize, index: TableIndex, val: i8) {
+    pub fn put_index(&mut self, key: BitMask<W, H>, ply: usize, index: TableIndex, val: i16) {
         let slot = self.slot(ply, index);
         let entry = &mut self.entries[slot];
         entry.key = key;

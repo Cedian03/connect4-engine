@@ -25,7 +25,7 @@ const _: () = assert!(MAX_BOOK_KEY_3_INTERMEDIATE <= u64::MAX as u128);
 // The odd-prime table size is coprime with 256, so by CRT the pair is unique
 // for keys below `table_size * 256`; `OpeningBook::open` enforces that range.
 struct BookTable {
-    entries: Vec<Entry<u8>>,
+    entries: Vec<Entry<u8, i8>>,
 }
 
 impl fmt::Debug for BookTable {

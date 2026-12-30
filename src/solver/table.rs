@@ -2,9 +2,9 @@
 // arrays. Exact entry sizes are pinned by the layout test.
 #[derive(Clone, Copy, Default)]
 #[repr(C, packed)]
-pub(super) struct Entry<K> {
+pub(super) struct Entry<K, V> {
     pub(super) key: K,
-    pub(super) val: i8,
+    pub(super) val: V,
 }
 
 pub(super) fn table_size(log_size: usize) -> usize {
@@ -39,10 +39,11 @@ mod tests {
 
     #[test]
     fn test_entry_layout_is_compact() {
-        assert_eq!(std::mem::size_of::<Entry<u8>>(), 2);
-        assert_eq!(std::mem::size_of::<Entry<u16>>(), 3);
-        assert_eq!(std::mem::size_of::<Entry<u32>>(), 5);
-        assert_eq!(std::mem::size_of::<Entry<u64>>(), 9);
-        assert_eq!(std::mem::size_of::<Entry<u128>>(), 17);
+        assert_eq!(std::mem::size_of::<Entry<u8, i16>>(), 3);
+        assert_eq!(std::mem::size_of::<Entry<u16, i16>>(), 4);
+        assert_eq!(std::mem::size_of::<Entry<u32, i16>>(), 6);
+        assert_eq!(std::mem::size_of::<Entry<u64, i16>>(), 10);
+        assert_eq!(std::mem::size_of::<Entry<u128, i16>>(), 18);
+        assert_eq!(std::mem::size_of::<Entry<u8, i8>>(), 2);
     }
 }
