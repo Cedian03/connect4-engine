@@ -4,7 +4,7 @@ use num_traits::Zero;
 
 use crate::{char_to_col, Error, Result};
 
-use super::{magic::*, BitBoard, Disk};
+use super::{shapes::*, BitBoard, Disk};
 
 /// A Connect 4 board with `W` columns and `H` rows.
 ///

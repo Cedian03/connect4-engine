@@ -1,6 +1,6 @@
 use num_traits::{ConstZero, PrimInt, Zero};
 
-use super::{magic::*, Board};
+use super::{shapes::*, Board};
 
 #[cfg(target_arch = "x86_64")]
 macro_rules! batch_winning_cells_7x6_avx2_body {

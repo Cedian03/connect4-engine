@@ -3,7 +3,7 @@ use std::fs::File;
 use std::io::Read;
 use std::path::Path;
 
-use crate::board::{magic::*, BitBoard, Board};
+use crate::board::{shapes::*, BitBoard, Board};
 use crate::key::TableKey;
 
 use super::table::{table_size, Entry};

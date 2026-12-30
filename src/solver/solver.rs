@@ -7,7 +7,7 @@ use super::{
     ply_table::{PlyTable, TableIndex},
     OpeningBook,
 };
-use crate::board::{magic::*, BitBoard, Board};
+use crate::board::{shapes::*, BitBoard, Board};
 use crate::{Error, Result};
 
 /// Connect 4 solver for `W`x`H` boards using negamax, alpha-beta pruning, and

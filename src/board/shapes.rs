@@ -1,3 +1,8 @@
+//! Board-shape trait bounds and bitmask width selection.
+//!
+//! The `connect4-engine-macro` crate generates the `Storage` and `BoardShape`
+//! implementations for every supported `Board<W, H>` shape.
+
 use std::{fmt::Debug, ops};
 
 use num_traits::{AsPrimitive, ConstZero, NumAssign, PrimInt};
@@ -92,3 +97,5 @@ macro_rules! impl_bit_mask_ops {
 impl_bit_mask_ops!(u32);
 impl_bit_mask_ops!(u64);
 impl_bit_mask_ops!(u128);
+
+connect4_engine_macro::impl_board_shapes!(Board, Storage, BoardShape);

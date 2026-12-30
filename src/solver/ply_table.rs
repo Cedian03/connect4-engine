@@ -1,7 +1,7 @@
 use std::fmt;
 use std::num::NonZeroUsize;
 
-use crate::board::magic::BitMask;
+use crate::board::shapes::BitMask;
 use crate::key::TableKey;
 use crate::{Board, BoardShape};
 
