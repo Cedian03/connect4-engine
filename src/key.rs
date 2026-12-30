@@ -17,10 +17,8 @@ const HASH_MULTIPLIER: u64 = 0x9E37_79B9_7F4A_7C15;
 
 #[inline(always)]
 fn hash_u64(value: u64, log_size: u32) -> usize {
-    let hash = value
-        .wrapping_mul(HASH_MULTIPLIER)
-        .wrapping_shr(64 - log_size);
-    (hash & ((1u64 << log_size) - 1)) as usize
+    debug_assert!(log_size > 0 && log_size < u64::BITS);
+    (value.wrapping_mul(HASH_MULTIPLIER) >> (64 - log_size)) as usize
 }
 
 macro_rules! impl_table_key {

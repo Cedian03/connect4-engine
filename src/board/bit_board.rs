@@ -305,37 +305,6 @@ where
         Some(())
     }
 
-    /// Computes the child opponent-winning masks for up to 8 legal moves on a
-    /// 7x6 board, four moves at a time.
-    #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
-    #[inline(always)]
-    pub(crate) fn batch_winning_cells_7x6(
-        cur: u64,
-        occupied: u64,
-        moves: &[u64; 8],
-        out: &mut [u64; 8],
-        len: usize,
-    ) {
-        batch_winning_cells_7x6_avx2_body!(cur, occupied, moves, out, len);
-    }
-
-    /// Runtime-dispatched AVX2 variant for builds without compile-time AVX2.
-    ///
-    /// # Safety
-    ///
-    /// Caller must ensure AVX2 is supported by the CPU.
-    #[cfg(all(target_arch = "x86_64", not(target_feature = "avx2")))]
-    #[target_feature(enable = "avx2")]
-    pub(crate) unsafe fn batch_winning_cells_7x6(
-        cur: u64,
-        occupied: u64,
-        moves: &[u64; 8],
-        out: &mut [u64; 8],
-        len: usize,
-    ) {
-        batch_winning_cells_7x6_avx2_body!(cur, occupied, moves, out, len);
-    }
-
     pub(crate) fn cell_mask(col: usize, row: usize) -> BitMask<W, H> {
         Self::debug_assert_column_bound(col);
         Self::debug_assert_row_bound(row);
@@ -381,6 +350,39 @@ where
             row,
             H
         );
+    }
+}
+
+impl BitBoard<7, 6> {
+    /// Computes the child opponent-winning masks for up to 8 legal moves on a
+    /// 7x6 board, four moves at a time.
+    #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+    #[inline(always)]
+    pub(crate) fn batch_winning_cells_7x6(
+        cur: u64,
+        occupied: u64,
+        moves: &[u64; 8],
+        out: &mut [u64; 8],
+        len: usize,
+    ) {
+        batch_winning_cells_7x6_avx2_body!(cur, occupied, moves, out, len);
+    }
+
+    /// Runtime-dispatched AVX2 variant for builds without compile-time AVX2.
+    ///
+    /// # Safety
+    ///
+    /// Caller must ensure AVX2 is supported by the CPU.
+    #[cfg(all(target_arch = "x86_64", not(target_feature = "avx2")))]
+    #[target_feature(enable = "avx2")]
+    pub(crate) unsafe fn batch_winning_cells_7x6(
+        cur: u64,
+        occupied: u64,
+        moves: &[u64; 8],
+        out: &mut [u64; 8],
+        len: usize,
+    ) {
+        batch_winning_cells_7x6_avx2_body!(cur, occupied, moves, out, len);
     }
 }
 
@@ -444,5 +446,60 @@ mod tests {
         let key = board.key_3::<u128>().unwrap();
         assert!(key > u64::MAX as u128);
         assert_eq!(board.key_3::<u64>(), None);
+    }
+    #[cfg(target_arch = "x86_64")]
+    #[test]
+    fn test_batch_winning_cells_7x6_matches_scalar() {
+        if !std::arch::is_x86_feature_detected!("avx2") {
+            return;
+        }
+        let sequences = ["", "a", "abcd", "dgdgdg", "aaabbbcccddd", "cbafdfbe"];
+        for sequence in sequences {
+            let mut board = Board::<7, 6>::new();
+            if !sequence.is_empty() {
+                board.try_play_string(sequence).unwrap();
+            }
+            let position = board.bitboard();
+            let mut remaining = position.possible_mask();
+            let mut moves = [0u64; 8];
+            let mut len = 0;
+            while remaining != 0 && len < 8 {
+                let rest = remaining & (remaining - 1);
+                let mask = remaining ^ rest;
+                remaining = rest;
+                moves[len] = mask;
+                len += 1;
+            }
+            if len == 0 {
+                continue;
+            }
+            let mut out = [0u64; 8];
+            #[cfg(target_feature = "avx2")]
+            BitBoard::<7, 6>::batch_winning_cells_7x6(
+                position.curr(),
+                position.mask(),
+                &moves,
+                &mut out,
+                len,
+            );
+            #[cfg(not(target_feature = "avx2"))]
+            // SAFETY: guarded by the runtime AVX2 check above.
+            unsafe {
+                BitBoard::<7, 6>::batch_winning_cells_7x6(
+                    position.curr(),
+                    position.mask(),
+                    &moves,
+                    &mut out,
+                    len,
+                );
+            }
+            for i in 0..len {
+                let expected = BitBoard::<7, 6>::compute_winning_cells(
+                    position.curr() | moves[i],
+                    position.mask(),
+                ) & !moves[i];
+                assert_eq!(out[i], expected, "sequence {sequence:?}, move index {i}");
+            }
+        }
     }
 }

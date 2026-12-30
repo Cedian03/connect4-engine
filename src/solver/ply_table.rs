@@ -1,4 +1,5 @@
 use std::fmt;
+use std::num::NonZeroUsize;
 
 use crate::board::magic::BitMask;
 use crate::key::TableKey;
@@ -9,20 +10,20 @@ use super::table::Entry;
 /// Index of an entry inside one ply partition.
 #[repr(transparent)]
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
-pub(super) struct TableIndex(usize);
+pub(super) struct TableIndex(NonZeroUsize);
 
 impl TableIndex {
-    /// Placeholder for positions outside the table depth range.
-    pub(super) const NONE: Self = Self(0);
-
     #[inline(always)]
     const fn new(raw: usize) -> Self {
-        Self(raw)
+        match NonZeroUsize::new(raw.wrapping_add(1)) {
+            Some(value) => Self(value),
+            None => panic!("table index overflow"),
+        }
     }
 
     #[inline(always)]
     fn get(self) -> usize {
-        self.0
+        self.0.get() - 1
     }
 }
 
@@ -58,9 +59,15 @@ where
     Board<W, H>: BoardShape,
 {
     pub fn new(log_size: usize) -> Self {
+        assert!(
+            log_size > 0 && log_size < usize::BITS as usize,
+            "invalid table log size {log_size}"
+        );
         let count = W.saturating_mul(H).saturating_sub(2).max(1);
         let partition_size = 1usize << log_size;
-        let total = partition_size * count;
+        let total = partition_size
+            .checked_mul(count)
+            .expect("ply table size overflow");
 
         Self {
             entries: vec![Entry::default(); total],
@@ -124,10 +131,24 @@ mod tests {
     use super::*;
 
     #[test]
+    fn test_table_index_option_keeps_usize_size() {
+        assert_eq!(
+            std::mem::size_of::<Option<TableIndex>>(),
+            std::mem::size_of::<usize>()
+        );
+    }
+
+    #[test]
     fn test_ply_table_partition_count() {
         let table = PlyTable::<7, 6>::new(14);
         assert_eq!(table.partition_size, 1 << 14);
         assert_eq!(table.entries.len(), table.partition_size * (7 * 6 - 2));
+    }
+
+    #[test]
+    #[should_panic(expected = "ply table size overflow")]
+    fn test_ply_table_rejects_overflowing_size() {
+        let _ = PlyTable::<7, 6>::new(63);
     }
 
     #[test]

@@ -171,9 +171,9 @@ where
         let key = board.key();
         let half_turn = board.half_turn();
         let table_index = if half_turn < Self::MAX_DEPTH - 2 {
-            self.table.index(key)
+            Some(self.table.index(key))
         } else {
-            TableIndex::NONE
+            None
         };
         let opponent_win = board.opponent_winning_cells();
         while min < max {
@@ -209,7 +209,7 @@ where
         &mut self,
         board: &BitBoard<W, H>,
         key: BitMask<W, H>,
-        table_index: TableIndex,
+        table_index: Option<TableIndex>,
         opponent_win: BitMask<W, H>,
         half_turn: i32,
         mut alpha: i32,
@@ -221,11 +221,6 @@ where
         self.searched += 1;
 
         let ply = half_turn as usize;
-        let has_table = half_turn < Self::MAX_DEPTH - 2;
-        if has_table {
-            debug_assert_eq!(self.table.index(key), table_index);
-        }
-
         let possible = board.possible_non_losing_moves(opponent_win);
         if possible.is_zero() {
             return -(Self::MAX_DEPTH - half_turn) / 2;
@@ -234,6 +229,9 @@ where
         if half_turn >= Self::MAX_DEPTH - 2 {
             return 0;
         }
+
+        let table_index = table_index.expect("in-table node must have a table index");
+        debug_assert_eq!(self.table.index(key), table_index);
 
         let mut min = -(Self::MAX_DEPTH - 2 - half_turn) / 2;
         if alpha < min {
@@ -427,18 +425,21 @@ where
             let rest = remaining & (remaining - one);
             let mask = remaining ^ rest;
             remaining = rest;
-            list.children[len].write(Child {
-                mask,
-                opponent_win: BitMask::<W, H>::default(),
-                index: self.child_index(board, mask, half_turn + 1),
-            });
+            list.write_7x6_candidate(
+                len,
+                Child {
+                    mask,
+                    opponent_win: BitMask::<W, H>::default(),
+                    index: self.child_index(board, mask, half_turn + 1),
+                },
+            );
             moves_u64[len] = mask.as_u64();
             len += 1;
         }
 
         let mut out = [0u64; 8];
         #[cfg(target_feature = "avx2")]
-        BitBoard::<W, H>::batch_winning_cells_7x6(
+        BitBoard::<7, 6>::batch_winning_cells_7x6(
             board.curr().as_u64(),
             board.mask().as_u64(),
             &moves_u64,
@@ -448,7 +449,7 @@ where
         #[cfg(not(target_feature = "avx2"))]
         // SAFETY: `build_moves_7x6` is only called after `avx2_available_7x6`.
         unsafe {
-            BitBoard::<W, H>::batch_winning_cells_7x6(
+            BitBoard::<7, 6>::batch_winning_cells_7x6(
                 board.curr().as_u64(),
                 board.mask().as_u64(),
                 &moves_u64,
@@ -458,17 +459,9 @@ where
         }
 
         for (i, &out_i) in out.iter().take(len).enumerate() {
-            let opponent_win = BitMask::<W, H>::from_u64(out_i);
-            // SAFETY: slot `i` was written in the collection loop above.
-            let child = unsafe { list.children[i].assume_init_mut() };
-            child.opponent_win = opponent_win;
-            let rank = CENTER_RANK_7X6[(child.mask.trailing_zeros() as usize) & 63];
-            let score = opponent_win.count_ones();
-            list.keys[i] = MoveSortKey::new(score, rank, i);
+            list.set_7x6_opponent_win(i, BitMask::<W, H>::from_u64(out_i));
         }
-        list.len = len;
-        list.cursor = W;
-        list.sort_keys_7();
+        list.finish_7x6_sorted(len);
     }
 
     #[inline]
@@ -477,15 +470,15 @@ where
         board: &BitBoard<W, H>,
         mask: BitMask<W, H>,
         child_half_turn: i32,
-    ) -> TableIndex {
+    ) -> Option<TableIndex> {
         if child_half_turn < Self::MAX_DEPTH - 2 {
             let key = (board.curr() ^ board.mask()) + (board.mask() | mask);
             let child_ply = child_half_turn as usize;
             let index = self.table.index(key);
             self.table.prefetch_index(child_ply, index);
-            index
+            Some(index)
         } else {
-            TableIndex::NONE
+            None
         }
     }
 
@@ -550,11 +543,12 @@ where
 {
     mask: BitMask<W, H>,
     opponent_win: BitMask<W, H>,
-    index: TableIndex,
+    index: Option<TableIndex>,
 }
 
-/// Packed move-ordering key: `score | (15 - rank) | slot`.
+/// Packed move-ordering key.
 ///
+/// Layout: `score << 16 | (255 - rank) << 8 | slot`.
 /// Larger keys sort better: higher score first, then lower center rank, then
 /// later discovery slot to preserve the previous tie-breaking order.
 #[repr(transparent)]
@@ -562,15 +556,23 @@ where
 struct MoveSortKey(u32);
 
 impl MoveSortKey {
-    const SLOT_BITS: u32 = 4;
+    const SLOT_BITS: u32 = 8;
+    const RANK_BITS: u32 = 8;
     const SLOT_MASK: u32 = (1 << Self::SLOT_BITS) - 1;
-    const MAX_RANK: u8 = Self::SLOT_MASK as u8;
+    const RANK_SHIFT: u32 = Self::SLOT_BITS;
+    const SCORE_SHIFT: u32 = Self::SLOT_BITS + Self::RANK_BITS;
+    const MAX_RANK: u8 = u8::MAX;
+    const MAX_SCORE: u32 = u32::MAX >> Self::SCORE_SHIFT;
 
     #[inline(always)]
     fn new(score: u32, rank: u8, slot: usize) -> Self {
-        debug_assert!(rank <= Self::MAX_RANK);
         debug_assert!(slot <= Self::SLOT_MASK as usize);
-        Self((score << 8) | (u32::from(Self::MAX_RANK - rank) << Self::SLOT_BITS) | slot as u32)
+        debug_assert!(score <= Self::MAX_SCORE);
+        Self(
+            (score << Self::SCORE_SHIFT)
+                | (u32::from(Self::MAX_RANK - rank) << Self::RANK_SHIFT)
+                | slot as u32,
+        )
     }
 
     #[inline(always)]
@@ -638,6 +640,37 @@ where
 
     #[cfg(target_arch = "x86_64")]
     #[inline(always)]
+    fn write_7x6_candidate(&mut self, slot: usize, child: Child<W, H>) {
+        debug_assert!(slot < W);
+        self.children[slot].write(child);
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    #[inline(always)]
+    fn set_7x6_opponent_win(&mut self, slot: usize, opponent_win: BitMask<W, H>) {
+        // SAFETY: the caller initialized `slot` before calling this method.
+        let child = unsafe { self.children[slot].assume_init_mut() };
+        child.opponent_win = opponent_win;
+        let rank = CENTER_RANK_7X6[(child.mask.trailing_zeros() as usize) & 63];
+        self.keys[slot] = MoveSortKey::new(opponent_win.count_ones(), rank, slot);
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    #[inline(always)]
+    fn finish_7x6_sorted(&mut self, len: usize) {
+        debug_assert_eq!((W, H), (7, 6));
+        debug_assert!(len <= W);
+        // Unused keys stay `MoveSortKey::default() == 0`. Real keys always
+        // have a non-zero rank field, so ascending sort moves padding to the
+        // front and leaves the valid keys at the end. The iterator then walks
+        // backwards from `W` for `len` steps.
+        self.len = len;
+        self.cursor = W;
+        self.sort_keys_7();
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    #[inline(always)]
     fn sort_keys_7(&mut self) {
         macro_rules! compare_exchange {
             ($a:expr, $b:expr) => {{
@@ -690,7 +723,7 @@ where
 
 #[cfg(test)]
 mod tests {
-    use super::MoveSortKey;
+    use super::*;
 
     #[test]
     fn move_sort_key_orders_by_score_rank_and_slot() {
@@ -704,5 +737,66 @@ mod tests {
         assert!(better_score > center);
         assert_eq!(later_tie.slot(), 3);
         assert_eq!(edge.slot(), 2);
+    }
+
+    #[test]
+    fn move_sort_key_supports_widest_board() {
+        let key = MoveSortKey::new(10, 24, 24);
+        assert_eq!(key.slot(), 24);
+        assert!(key < MoveSortKey::new(10, 23, 24));
+        assert!(key > MoveSortKey::new(10, 24, 23));
+        assert!(MoveSortKey::new(127, 0, 0) > MoveSortKey::new(126, 24, 24));
+        assert_eq!(MoveSortKey::new(MoveSortKey::MAX_SCORE, 24, 24).slot(), 24);
+    }
+
+    #[test]
+    fn move_list_supports_widest_board_slots_and_ranks() {
+        let mut list = MoveList::<25, 4>::new();
+        for i in 0..25 {
+            list.add(
+                Child {
+                    mask: BitMask::<25, 4>::from(1u8) << i,
+                    opponent_win: BitMask::<25, 4>::from(0u8),
+                    index: None,
+                },
+                i as u8,
+                (25 - i) as u32,
+            );
+        }
+        let mut masks: Vec<_> = (&mut list).map(|child| child.mask).collect();
+        assert_eq!(masks.len(), 25);
+        masks.sort_unstable();
+        let expected: Vec<_> = (0..25).map(|i| BitMask::<25, 4>::from(1u8) << i).collect();
+        assert_eq!(masks, expected);
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    #[test]
+    fn partial_7x6_move_list_sorts_valid_keys_to_end() {
+        for len in 3..=7usize {
+            let mut list = MoveList::<7, 6>::new();
+            for i in 0..len {
+                list.write_7x6_candidate(
+                    i,
+                    Child {
+                        mask: BitMask::<7, 6>::from(1u8 << i),
+                        opponent_win: BitMask::<7, 6>::from(0u8),
+                        index: None,
+                    },
+                );
+                list.set_7x6_opponent_win(i, BitMask::<7, 6>::from(0u8));
+            }
+            list.finish_7x6_sorted(len);
+            assert!(list.keys[..7 - len]
+                .iter()
+                .all(|key| *key == MoveSortKey::default()));
+            let mut slots: Vec<usize> = list.keys[7 - len..].iter().map(|key| key.slot()).collect();
+            assert!(list.keys[7 - len..]
+                .windows(2)
+                .all(|pair| pair[0] <= pair[1]));
+            slots.sort_unstable();
+            assert_eq!(slots, (0..len).collect::<Vec<_>>());
+            assert_eq!((&mut list).count(), len);
+        }
     }
 }
