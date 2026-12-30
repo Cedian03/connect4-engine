@@ -11,6 +11,8 @@ struct Cli {
     opening: Option<String>,
     #[arg(long)]
     no_book: bool,
+    #[arg(long)]
+    weak: bool,
 }
 
 fn main() {
@@ -30,7 +32,14 @@ fn main() {
     println!("{}", board);
 
     let start = Instant::now();
-    let evaluation = match solver.evaluate(&board) {
+
+    let result = if cli.weak {
+        solver.evaluate_weak(&board)
+    } else {
+        solver.evaluate(&board)
+    };
+
+    let evaluation = match result {
         Ok(evaluation) => evaluation,
         Err(error) => {
             eprintln!("Cannot evaluate position: {error}");
