@@ -48,6 +48,10 @@ where
     pub(crate) const MIN_SCORE: i32 = -Self::MAX_DEPTH / 2 + 3;
     const MAX_SCORE: i32 = (Self::MAX_DEPTH + 1) / 2 - 3;
 
+    const SCORE_RANGE: i32 = Self::MAX_SCORE - Self::MIN_SCORE + 1;
+    // Table codes use 1..=2 * SCORE_RANGE and 0 marks an empty entry.
+    const _SCORE_CODE_FITS_U8: () = assert!(2 * Self::SCORE_RANGE <= u8::MAX as i32);
+
     /// Creates a solver with an empty transposition table and no opening book.
     pub fn new() -> Self {
         Self::default()
@@ -259,7 +263,7 @@ where
         }
 
         if let Some(val) = self.table.get_index(key, ply, table_index) {
-            if val > Self::MAX_SCORE - Self::MIN_SCORE + 1 {
+            if val > Self::SCORE_RANGE {
                 min = val + 2 * Self::MIN_SCORE - Self::MAX_SCORE - 2;
                 if alpha < min {
                     alpha = min;
@@ -359,7 +363,7 @@ where
                     node.key,
                     node.ply,
                     node.table_index,
-                    (score + Self::MAX_SCORE - 2 * Self::MIN_SCORE + 2) as i16,
+                    (score + Self::MAX_SCORE - 2 * Self::MIN_SCORE + 2) as u8,
                 );
                 return score;
             }
@@ -371,7 +375,7 @@ where
             node.key,
             node.ply,
             node.table_index,
-            (alpha - Self::MIN_SCORE + 1) as i16,
+            (alpha - Self::MIN_SCORE + 1) as u8,
         );
         alpha
     }

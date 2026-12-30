@@ -39,11 +39,9 @@ mod tests {
 
     #[test]
     fn test_entry_layout_is_compact() {
-        assert_eq!(std::mem::size_of::<Entry<u8, i16>>(), 3);
-        assert_eq!(std::mem::size_of::<Entry<u16, i16>>(), 4);
-        assert_eq!(std::mem::size_of::<Entry<u32, i16>>(), 6);
-        assert_eq!(std::mem::size_of::<Entry<u64, i16>>(), 10);
-        assert_eq!(std::mem::size_of::<Entry<u128, i16>>(), 18);
+        assert_eq!(std::mem::size_of::<Entry<u32, u8>>(), 5);
+        assert_eq!(std::mem::size_of::<Entry<u64, u8>>(), 9);
+        assert_eq!(std::mem::size_of::<Entry<u128, u8>>(), 17);
         assert_eq!(std::mem::size_of::<Entry<u8, i8>>(), 2);
     }
 }
