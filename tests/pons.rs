@@ -33,8 +33,11 @@ fn test_analyze_scores_winning_move() {
     let mut solver = Solver::new();
     assert_eq!(solver.analyze(&board).unwrap()[3], Some(winning_score));
 
+    assert_eq!(solver.evaluate_weak(&board), Ok(1));
     solver.clear();
-    assert_eq!(solver.analyze_weak(&board).unwrap()[3], Some(winning_score));
+    let weak = solver.analyze_weak(&board).unwrap();
+    assert_eq!(weak[3], Some(1));
+    assert!(weak.iter().flatten().all(|score| score.abs() <= 1));
 }
 
 #[test]

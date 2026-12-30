@@ -95,8 +95,9 @@ where
     /// Weak variant of [`Self::analyze`] that resolves outcome signs instead
     /// of exact distance-to-win scores.
     ///
-    /// Returns [`Error::PositionAlreadyWon`] if `board` already contains an
-    /// alignment for either player.
+    /// Playable columns score `Some(1)` for a win, `Some(0)` for a draw, and
+    /// `Some(-1)` for a loss. Returns [`Error::PositionAlreadyWon`] if `board`
+    /// already contains an alignment for either player.
     pub fn analyze_weak(&mut self, board: &Board<W, H>) -> Result<[Option<i32>; W]> {
         self.analyze_inner(board.bitboard(), true)
     }
@@ -107,7 +108,11 @@ where
         for (col, slot) in evals.iter_mut().enumerate() {
             if board.can_play_column(col) {
                 if board.is_winning_column(col) {
-                    *slot = Some((Self::MAX_DEPTH + 1 - board.half_turn()) / 2);
+                    *slot = Some(if weak {
+                        1
+                    } else {
+                        (Self::MAX_DEPTH + 1 - board.half_turn()) / 2
+                    });
                 } else {
                     let mut new_board = *board;
                     new_board.play_column(col);
