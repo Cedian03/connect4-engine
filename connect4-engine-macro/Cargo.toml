@@ -1,0 +1,11 @@
+[package]
+name = "connect4-engine-macro"
+version = "0.1.0"
+edition = "2021"
+description = "Internal procedural macros for connect4_engine"
+license = "AGPL-3.0-or-later"
+repository = "https://github.com/Cedian03/connect4-engine"
+readme = "README.md"
+
+[lib]
+proc-macro = true

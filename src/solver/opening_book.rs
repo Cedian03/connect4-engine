@@ -61,6 +61,9 @@ impl BookTable {
 
 /// Precomputed opening-book positions for `W`x`H` boards.
 ///
+/// Supported boards satisfy `W >= 4`, `H >= 4`, and `W * (H + 1) <= 128`.
+/// See [`BoardShape`](crate::BoardShape) for details.
+///
 /// Lookups rely on the validated key range and the book table's CRT check.
 pub struct OpeningBook<const W: usize, const H: usize> {
     table: BookTable,

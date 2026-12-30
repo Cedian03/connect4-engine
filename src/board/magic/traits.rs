@@ -14,8 +14,27 @@ pub(crate) use sealed::Storage;
 
 /// Marker trait for board dimensions supported by the bitboard implementation.
 ///
-/// Supported boards satisfy `H >= 4` and `W * (H + 1) <= 128`. This trait is
-/// sealed and cannot be implemented outside this crate.
+/// Supported boards satisfy `W >= 4`, `H >= 4`, and `W * (H + 1) <= 128`.
+/// The implementations come from the `connect4-engine-macro` board shape
+/// table; update that generator when this rule changes. This trait is sealed
+/// and cannot be implemented outside this crate.
+///
+/// Unsupported shapes do not implement this trait:
+///
+/// ```compile_fail
+/// # use connect4_engine::Board;
+/// let _ = Board::<3, 4>::new();
+/// ```
+///
+/// ```compile_fail
+/// # use connect4_engine::Board;
+/// let _ = Board::<26, 4>::new();
+/// ```
+///
+/// ```compile_fail
+/// # use connect4_engine::Board;
+/// let _ = Board::<4, 32>::new();
+/// ```
 pub trait BoardShape: sealed::Storage {}
 
 /// Integer bitmask type used by a `W`x`H` board.
@@ -70,8 +89,6 @@ macro_rules! impl_bit_mask_ops {
     };
 }
 
-impl_bit_mask_ops!(u8);
-impl_bit_mask_ops!(u16);
 impl_bit_mask_ops!(u32);
 impl_bit_mask_ops!(u64);
 impl_bit_mask_ops!(u128);

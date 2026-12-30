@@ -405,13 +405,13 @@ mod tests {
 
     #[test]
     fn test_key_3_does_not_overflow_small_bitmask() {
-        let mut board = BitBoard::<3, 4>::default();
-        for col in [0, 1, 2, 0, 1, 2, 0, 1, 2] {
+        let mut board = BitBoard::<4, 5>::default();
+        for col in [0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3] {
             board.play_column(col);
         }
 
         let key = board.key_3::<u128>().unwrap();
-        assert!(key > u16::MAX as u128);
+        assert!(key > u32::MAX as u128);
     }
 
     #[test]

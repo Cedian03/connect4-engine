@@ -7,6 +7,9 @@ use crate::{char_to_col, Error, Result};
 use super::{magic::*, BitBoard, Disk};
 
 /// A Connect 4 board with `W` columns and `H` rows.
+///
+/// Supported boards satisfy `W >= 4`, `H >= 4`, and `W * (H + 1) <= 128`.
+/// See [`BoardShape`] for details.
 #[derive(Debug, Copy, Clone, Default, PartialEq, Eq)]
 pub struct Board<const W: usize = 7, const H: usize = 6>
 where

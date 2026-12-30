@@ -29,8 +29,8 @@ fn test_4x4_winning_move_evaluation() {
 }
 
 #[test]
-fn test_3x4_win_detection() {
-    let mut board = Board::<3, 4>::new();
+fn test_4x4_vertical_win_detection() {
+    let mut board = Board::<4, 4>::new();
     board.try_play_string("ababab").unwrap();
 
     assert_eq!(board.winner(), None);

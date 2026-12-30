@@ -10,9 +10,10 @@ keywords = ["connect4", "game", "solver", "bitboard"]
 categories = ["game-development", "algorithms"]
 
 [workspace]
-members = ["bench"]
+members = ["bench", "connect4-engine-macro"]
 
 [dependencies]
+connect4-engine-macro = { path = "connect4-engine-macro", version = "0.1.0" }
 thiserror = "2"
 num-traits = "0.2.19"
 

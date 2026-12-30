@@ -12,6 +12,9 @@ use crate::{Error, Result};
 
 /// Connect 4 solver for `W`x`H` boards using negamax, alpha-beta pruning, and
 /// a transposition table.
+///
+/// Supported boards satisfy `W >= 4`, `H >= 4`, and `W * (H + 1) <= 128`.
+/// See [`BoardShape`] for details.
 pub struct Solver<const W: usize = 7, const H: usize = 6>
 where
     Board<W, H>: BoardShape,

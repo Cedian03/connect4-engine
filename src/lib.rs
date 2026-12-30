@@ -2,8 +2,11 @@
 //! and an opening book.
 //!
 //! Positions are represented by [`Board`], with [`DefaultBoard`] as the
-//! standard 7x6 board. Solver scores are from the side-to-move perspective:
-//! positive for wins, zero for draws, and negative for losses.
+//! standard 7x6 board. Supported boards satisfy `W >= 4`, `H >= 4`, and
+//! `W * (H + 1) <= 128`. See [`BoardShape`] for details.
+//!
+//! Solver scores are from the side-to-move perspective: positive for wins,
+//! zero for draws, and negative for losses.
 //!
 //! Board and solver operations return [`Result`]. Opening-book loading returns
 //! [`BookError`] instead.

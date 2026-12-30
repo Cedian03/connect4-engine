@@ -37,8 +37,6 @@ macro_rules! impl_table_key {
     };
 }
 
-impl_table_key!(u8, usize);
-impl_table_key!(u16, usize);
 impl_table_key!(u32, usize);
 impl_table_key!(u64, usize);
 
